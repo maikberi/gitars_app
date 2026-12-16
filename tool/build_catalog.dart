@@ -61,6 +61,7 @@ Future<void> main() async {
       final url = artistUrl(slug);
       try {
         final doc = await _getDoc(client, url);
+        if (["korol_i_shut","ddt","bi_2","splin","nirvana"].contains(slug)){print("META $slug: ${doc.querySelectorAll('meta[property="og:image"],img').map((a)=>a.attributes['content']??a.attributes['src']).take(6)}");}
         final canonical =
             doc.querySelector('link[rel="canonical"]')?.attributes['href'];
         final parts = Uri.tryParse(canonical ?? '')?.pathSegments;
