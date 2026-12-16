@@ -18,6 +18,7 @@ void main() {
       expect((request).followRedirects, isFalse);
       await Future<void>.delayed(const Duration(milliseconds: 10));
       return http.Response(
+        '<div class="podbor__text">Соседний блок</div>'
         '<pre class="podbor__text">Am D\nСтрока песни\nC G\nСледующая строка</pre>',
         200,
         headers: {'content-type': 'text/html; charset=utf-8'},
