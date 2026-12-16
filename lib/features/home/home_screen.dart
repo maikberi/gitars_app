@@ -67,7 +67,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  final _themePages = PageController(viewportFraction: .9);
+  final _themePages = PageController(viewportFraction: .82);
+  int _themePage = 0;
 
   @override
   void dispose() {
@@ -116,15 +117,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ])));
   }
 
-  Widget _cover(SongCollection item) {
+  Widget _cover(SongCollection item, BoxFit fit) {
     if (item.imageUrl?.startsWith('data/') == true) {
       return Image.network(item.imageUrl!,
-          fit: BoxFit.cover,
+          fit: fit,
           errorBuilder: (_, __, ___) => const Icon(Icons.music_note_rounded));
     }
     final slug = Uri.parse(item.link).pathSegments.skip(1).firstOrNull;
     return Image.asset('lib/images/${themes[slug]?.$2 ?? 'pstol2'}.png',
-        fit: BoxFit.cover);
+        fit: fit);
   }
 
   Widget _top() => Padding(
@@ -182,7 +183,15 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: () => _collection(item),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(child: _cover(item)),
+            Expanded(
+              child: Stack(fit: StackFit.expand, children: [
+                Opacity(opacity: .28, child: _cover(item, BoxFit.cover)),
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: _cover(item, BoxFit.contain),
+                ),
+              ]),
+            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               child: Text(item.title,
@@ -194,45 +203,75 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
-  Widget _themes(List<SongCollection> collections) => Column(children: [
-        SectionHeader(
-          title: 'Песни по тематике',
-          actionLabel: 'Все',
-          onAction: () => _openSection(
-              'Песни по тематике',
-              GridView.builder(
-                padding: const EdgeInsets.all(16),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 300,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.25,
-                ),
-                itemCount: collections.length,
-                itemBuilder: (_, index) => _themeCard(collections[index]),
-              )),
-        ),
-        SizedBox(
-          height: 146,
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(
-              dragDevices: {
-                ...ScrollConfiguration.of(context).dragDevices,
-                PointerDeviceKind.mouse
-              },
-            ),
-            child: PageView.builder(
-              controller: _themePages,
-              itemCount: collections.take(8).length,
-              itemBuilder: (_, index) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: _themeCard(collections[index]),
+  Widget _themes(List<SongCollection> collections) {
+    final previewCount = collections.take(8).length;
+    final selected = _themePage.clamp(0, previewCount - 1);
+    return Column(children: [
+      SectionHeader(
+        title: 'Песни по тематике',
+        actionLabel: 'Все',
+        onAction: () => _openSection(
+            'Песни по тематике',
+            GridView.builder(
+              padding: const EdgeInsets.all(16),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 300,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 1.25,
               ),
+              itemCount: collections.length,
+              itemBuilder: (_, index) => _themeCard(collections[index]),
+            )),
+      ),
+      SizedBox(
+        height: 184,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: {
+              ...ScrollConfiguration.of(context).dragDevices,
+              PointerDeviceKind.mouse
+            },
+          ),
+          child: PageView.builder(
+            controller: _themePages,
+            itemCount: previewCount,
+            onPageChanged: (index) => setState(() => _themePage = index),
+            itemBuilder: (_, index) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: _themeCard(collections[index]),
             ),
           ),
         ),
-        const SizedBox(height: 22),
-      ]);
+      ),
+      if (previewCount > 1)
+        Semantics(
+          label: 'Тематические подборки, ${selected + 1} из $previewCount',
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var index = 0; index < previewCount; index++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: selected == index ? 16 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: selected == index
+                          ? AppColors.primary
+                          : Colors.white30,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      const SizedBox(height: 22),
+    ]);
+  }
 
   Widget _artists(List<Artist> artists) => Column(children: [
         SectionHeader(

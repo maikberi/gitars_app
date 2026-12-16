@@ -36,12 +36,18 @@ void main() {
     await tester.pumpAndSettle();
 
     final carousel = find.byType(PageView);
-    expect(tester.getSize(carousel).height, 146);
+    expect(tester.getSize(carousel).height, 184);
     final controller = tester.widget<PageView>(carousel).controller!;
+    expect(controller.viewportFraction, lessThan(.85));
     expect(controller.page, 0);
     await tester.drag(carousel, const Offset(-290, 0));
     await tester.pumpAndSettle();
     expect(controller.page, 1);
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics &&
+            widget.properties.label == 'Тематические подборки, 2 из 8'),
+        findsOneWidget);
 
     await tester.tap(find.widgetWithText(TextButton, 'Все'));
     await tester.pumpAndSettle();
