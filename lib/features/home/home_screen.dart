@@ -67,15 +67,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  final _themePages = PageController(viewportFraction: .82);
-  int _themePage = 0;
-
-  @override
-  void dispose() {
-    _themePages.dispose();
-    super.dispose();
-  }
-
   void _openSection(String title, Widget body) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => Scaffold(appBar: AppBar(title: Text(title)), body: body),
@@ -210,26 +201,28 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Widget _themeCard(SongCollection item) => Material(
+  Widget _browseCard(
+          String title, VoidCallback onTap, Widget Function(BoxFit) image) =>
+      Material(
         color: const Color(0xff282828),
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => _collection(item),
+          onTap: onTap,
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
               child: Stack(fit: StackFit.expand, children: [
-                Opacity(opacity: .28, child: _cover(item, BoxFit.cover)),
+                Opacity(opacity: .28, child: image(BoxFit.cover)),
                 Padding(
                   padding: const EdgeInsets.all(6),
-                  child: _cover(item, BoxFit.contain),
+                  child: image(BoxFit.contain),
                 ),
               ]),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              child: Text(item.title,
+              child: Text(title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -238,75 +231,51 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
-  Widget _themes(List<SongCollection> collections) {
-    final previewCount = collections.take(8).length;
-    final selected = _themePage.clamp(0, previewCount - 1);
-    return Column(children: [
-      SectionHeader(
-        title: 'Песни по тематике',
-        actionLabel: 'Все',
-        onAction: () => _openSection(
-            'Песни по тематике',
-            GridView.builder(
-              padding: const EdgeInsets.all(16),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 300,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 1.25,
-              ),
-              itemCount: collections.length,
-              itemBuilder: (_, index) => _themeCard(collections[index]),
-            )),
-      ),
-      SizedBox(
-        height: 184,
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(
-            dragDevices: {
-              ...ScrollConfiguration.of(context).dragDevices,
-              PointerDeviceKind.mouse
-            },
-          ),
-          child: PageView.builder(
-            controller: _themePages,
-            itemCount: previewCount,
-            onPageChanged: (index) => setState(() => _themePage = index),
-            itemBuilder: (_, index) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              child: _themeCard(collections[index]),
-            ),
-          ),
-        ),
-      ),
-      if (previewCount > 1)
-        Semantics(
-          label: 'Тематические подборки, ${selected + 1} из $previewCount',
-          child: Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var index = 0; index < previewCount; index++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: selected == index ? 16 : 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: selected == index
-                          ? AppColors.primary
-                          : Colors.white30,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      const SizedBox(height: 22),
-    ]);
+  Widget _themeCard(SongCollection item) => _browseCard(
+      item.title, () => _collection(item), (fit) => _cover(item, fit));
+
+  Widget _artistCover(Artist artist, BoxFit fit) {
+    final localPortrait = portraits[artist.name];
+    Widget fallback() => localPortrait == null
+        ? const Center(child: Icon(Icons.person_rounded, size: 48))
+        : Image.asset('lib/images/$localPortrait.png', fit: fit);
+    final url = artist.imageUrl;
+    return url == null
+        ? fallback()
+        : Image.network(
+            withCorsProxyIfWeb(url),
+            fit: fit,
+            errorBuilder: (_, __, ___) => fallback(),
+          );
   }
+
+  Widget _themes(List<SongCollection> collections) => Column(children: [
+        SectionHeader(
+          title: 'Песни по тематике',
+          actionLabel: 'Все',
+          onAction: () => _openSection(
+              'Песни по тематике',
+              GridView.builder(
+                padding: const EdgeInsets.all(16),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 300,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.25,
+                ),
+                itemCount: collections.length,
+                itemBuilder: (_, index) => _themeCard(collections[index]),
+              )),
+        ),
+        _BrowseCarousel(
+          key: const PageStorageKey('theme-carousel'),
+          label: 'Тематические подборки',
+          height: 184,
+          itemCount: collections.take(8).length,
+          cardBuilder: (index) => _themeCard(collections[index]),
+        ),
+        const SizedBox(height: 22),
+      ]);
 
   Widget _artists(List<Artist> artists) => Column(children: [
         SectionHeader(
@@ -326,16 +295,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 itemBuilder: (_, index) => _artist(artists[index], index),
               )),
         ),
-        SizedBox(
-          height: 148,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: artists.take(8).length,
-            separatorBuilder: (_, __) => const SizedBox(width: 14),
-            itemBuilder: (_, index) =>
-                SizedBox(width: 98, child: _artist(artists[index], index)),
-          ),
+        _BrowseCarousel(
+          key: const PageStorageKey('artist-carousel'),
+          label: 'Популярные исполнители',
+          height: 224,
+          itemCount: artists.take(8).length,
+          cardBuilder: (index) {
+            final artist = artists[index];
+            return _browseCard(artist.name, () => _openArtist(artist),
+                (fit) => _artistCover(artist, fit));
+          },
         ),
         const SizedBox(height: 16),
       ]);
@@ -401,7 +370,6 @@ class _HomeScreenState extends State<HomeScreen> {
               children: quick)),
       const SizedBox(height: 22),
       if (artists.isNotEmpty) _artists(artists),
-      if (data.collections.isNotEmpty) _themes(data.collections),
       if (data.songs.isNotEmpty)
         _songPreview(
           'Популярные песни',
@@ -410,6 +378,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ? null
               : _popularList(data.popularByPeriod),
         ),
+      if (data.collections.isNotEmpty) _themes(data.collections),
       if (data.latest.isNotEmpty) _songPreview('Новинки', data.latest),
     ]);
   }
@@ -493,4 +462,86 @@ class _HomeScreenState extends State<HomeScreen> {
                           })
                     ])),
                   ])))));
+}
+
+class _BrowseCarousel extends StatefulWidget {
+  const _BrowseCarousel({
+    super.key,
+    required this.label,
+    required this.height,
+    required this.itemCount,
+    required this.cardBuilder,
+  });
+
+  final String label;
+  final double height;
+  final int itemCount;
+  final Widget Function(int index) cardBuilder;
+
+  @override
+  State<_BrowseCarousel> createState() => _BrowseCarouselState();
+}
+
+class _BrowseCarouselState extends State<_BrowseCarousel> {
+  final _controller = PageController(viewportFraction: .82);
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final previewCount = widget.itemCount;
+    final selected = _page.clamp(0, previewCount - 1);
+    return Column(children: [
+      SizedBox(
+        height: widget.height,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: {
+              ...ScrollConfiguration.of(context).dragDevices,
+              PointerDeviceKind.mouse
+            },
+          ),
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: previewCount,
+            onPageChanged: (index) => setState(() => _page = index),
+            itemBuilder: (_, index) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: widget.cardBuilder(index),
+            ),
+          ),
+        ),
+      ),
+      if (previewCount > 1)
+        Semantics(
+          label: '${widget.label}, ${selected + 1} из $previewCount',
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var index = 0; index < previewCount; index++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: selected == index ? 16 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: selected == index
+                          ? AppColors.primary
+                          : Colors.white30,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+    ]);
+  }
 }
