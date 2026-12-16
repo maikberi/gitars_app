@@ -1,0 +1,23 @@
+name: Verify public feeds
+on:
+  push:
+    branches: [feature/live-catalog]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install beautifulsoup4
+          python - <<'PY'
+          import urllib.request, bs4
+          for path in ['/','/akkordi/popular/','/akkordi/','/akkordi/new/']:
+            try: doc=bs4.BeautifulSoup(urllib.request.urlopen("https://amdm.ru"+path).read().decode(),"html.parser")
+            except Exception as e: print(e);continue
+            print('PAGE',path,doc.title.text,[(x.name,x.get('class'),x.text.strip()[:45]) for x in doc.select("h1,h2,h3")][:14])
+            print('NAV',[(a.get('href'),a.text.strip()[:55]) for a in doc.select("a") if any(w in a.text.lower() for w in ['новинк','популярн','тематик','новые подборы'])][:16])
+            print('TAB',[(a.name,a.get('class'),a.get('id')) for a in doc.select('[class*=tema],[class*=theme],[class*=tab]')][:15])
+            print('ROW',str(doc.select_one('td.artist_name').parent)[:600] if doc.select_one('td.artist_name') else '-')
+          PY
