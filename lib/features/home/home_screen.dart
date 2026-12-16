@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 
 import '../../data/models/artist.dart';
@@ -65,7 +67,20 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  int _filter = 0;
+  final _themePages = PageController(viewportFraction: .9);
+
+  @override
+  void dispose() {
+    _themePages.dispose();
+    super.dispose();
+  }
+
+  void _openSection(String title, Widget body) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(appBar: AppBar(title: Text(title)), body: body),
+    ));
+  }
+
   void _favorites() => Navigator.push(
       context,
       MaterialPageRoute(
@@ -112,121 +127,165 @@ class _HomeScreenState extends State<HomeScreen> {
         fit: BoxFit.cover);
   }
 
-  static const _tabs = [
-    ('Новинки', Icons.auto_awesome_rounded, 4),
-    ('Популярные песни', Icons.trending_up_rounded, 3),
-    ('Песни по тематике', Icons.collections_bookmark_outlined, 1),
-    ('Популярные исполнители', Icons.people_alt_outlined, 2),
-  ];
-
   Widget _top() => Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-      child: Column(children: [
-        Row(children: [
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+        child: Row(children: [
           IconButton(
-              tooltip: 'Профиль',
-              onPressed: () => widget.selectTab(5),
-              icon: const CircleAvatar(
-                  radius: 16,
-                  backgroundColor: Color(0xffbcaff8),
-                  child: Text('Г',
-                      style: TextStyle(
-                          color: Colors.black, fontWeight: FontWeight.bold)))),
-          Expanded(
-              child: InkWell(
-                  onTap: () => setState(() => _filter = 0),
-                  child: const Text('Гитара',
-                      style: TextStyle(
-                          fontSize: 23, fontWeight: FontWeight.bold)))),
+            tooltip: 'Профиль',
+            onPressed: () => widget.selectTab(5),
+            icon: const CircleAvatar(
+              radius: 16,
+              backgroundColor: Color(0xffbcaff8),
+              child: Text('Г',
+                  style: TextStyle(
+                      color: Colors.black, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          const Expanded(
+              child: Text('Гитара',
+                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
           IconButton(
-              tooltip: 'Обновить каталог',
-              onPressed: _reload,
-              icon: const Icon(Icons.refresh_rounded)),
+            tooltip: 'Обновить каталог',
+            onPressed: _reload,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
         ]),
-        const SizedBox(height: 4),
-        for (var row = 0; row < 2; row++)
-          Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(children: [
-                for (final tab in _tabs.skip(row * 2).take(2))
-                  Expanded(
-                      child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          child: Material(
-                              color: _filter == tab.$3
-                                  ? AppColors.primary
-                                  : const Color(0xff303030),
-                              borderRadius: BorderRadius.circular(14),
-                              child: InkWell(
-                                  borderRadius: BorderRadius.circular(14),
-                                  onTap: () => setState(() =>
-                                      _filter = _filter == tab.$3 ? 0 : tab.$3),
-                                  child: SizedBox(
-                                      height: 47,
-                                      child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 10),
-                                          child: Row(children: [
-                                            Icon(tab.$2,
-                                                size: 18,
-                                                color: _filter == tab.$3
-                                                    ? Colors.black
-                                                    : AppColors.primary),
-                                            const SizedBox(width: 7),
-                                            Expanded(
-                                                child: Text(tab.$1,
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                        height: 1.12,
-                                                        fontSize: 13,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        color: _filter == tab.$3
-                                                            ? Colors.black
-                                                            : Colors.white))),
-                                          ]))))))),
-              ])),
-      ]));
+      );
+
+  Widget _songTile(SongSummary song) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: SongTile(song: song, onTap: () => _openSong(song)),
+      );
+
+  Widget _songPreview(String title, List<SongSummary> songs) => Column(
+        children: [
+          SectionHeader(
+            title: title,
+            actionLabel: 'Все',
+            onAction: () => _openSection(
+                title,
+                ListView.builder(
+                  itemCount: songs.length,
+                  itemBuilder: (_, index) => _songTile(songs[index]),
+                )),
+          ),
+          for (final song in songs.take(4)) _songTile(song),
+          const SizedBox(height: 22),
+        ],
+      );
+
+  Widget _themeCard(SongCollection item) => Material(
+        color: const Color(0xff282828),
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _collection(item),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: _cover(item)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Text(item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ]),
+        ),
+      );
+
+  Widget _themes(List<SongCollection> collections) => Column(children: [
+        SectionHeader(
+          title: 'Песни по тематике',
+          actionLabel: 'Все',
+          onAction: () => _openSection(
+              'Песни по тематике',
+              GridView.builder(
+                padding: const EdgeInsets.all(16),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 300,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.25,
+                ),
+                itemCount: collections.length,
+                itemBuilder: (_, index) => _themeCard(collections[index]),
+              )),
+        ),
+        SizedBox(
+          height: 146,
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(
+              dragDevices: {
+                ...ScrollConfiguration.of(context).dragDevices,
+                PointerDeviceKind.mouse
+              },
+            ),
+            child: PageView.builder(
+              controller: _themePages,
+              itemCount: collections.take(8).length,
+              itemBuilder: (_, index) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: _themeCard(collections[index]),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
+      ]);
+
+  Widget _artists(List<Artist> artists) => Column(children: [
+        SectionHeader(
+          title: 'Популярные исполнители',
+          actionLabel: 'Все',
+          onAction: () => _openSection(
+              'Популярные исполнители',
+              GridView.builder(
+                padding: const EdgeInsets.all(12),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 150,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: .7,
+                ),
+                itemCount: artists.length,
+                itemBuilder: (_, index) => _artist(artists[index], index),
+              )),
+        ),
+        SizedBox(
+          height: 136,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: artists.take(8).length,
+            separatorBuilder: (_, __) => const SizedBox(width: 14),
+            itemBuilder: (_, index) =>
+                SizedBox(width: 98, child: _artist(artists[index], index)),
+          ),
+        ),
+        const SizedBox(height: 16),
+      ]);
 
   Widget _body(HomeSnapshot data) {
-    final artists = data.artists;
     final quick = [
-      if (_filter == 0)
-        _quick(
-            'Избранное',
-            const DecoratedBox(
-                decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xff4212dd), Color(0xffb6d8cf)])),
-                child: Icon(Icons.favorite_rounded, color: Colors.white)),
-            _favorites),
-      if (_filter == 0)
-        _quick(
-            'Аккорды',
-            const ColoredBox(
-                color: Color(0xff175e50),
-                child: Icon(Icons.grid_view_rounded, color: Color(0xff79ffd6))),
-            () => widget.selectTab(4)),
-      for (final item in data.collections.take(6))
-        _quick(item.title, _cover(item), () => _collection(item)),
+      _quick(
+          'Избранное',
+          const DecoratedBox(
+              decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xff4212dd), Color(0xffb6d8cf)])),
+              child: Icon(Icons.favorite_rounded, color: Colors.white)),
+          _favorites),
+      _quick(
+          'Аккорды',
+          const ColoredBox(
+              color: Color(0xff175e50),
+              child: Icon(Icons.grid_view_rounded, color: Color(0xff79ffd6))),
+          () => widget.selectTab(4)),
     ];
     return Column(children: [
-      if (_filter == 0)
-        Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: GridView.count(
-                crossAxisCount: MediaQuery.sizeOf(context).width > 720 ? 4 : 2,
-                shrinkWrap: true,
-                primary: false,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                mainAxisExtent: 55,
-                children: quick)),
       Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           child: Material(
@@ -251,92 +310,22 @@ class _HomeScreenState extends State<HomeScreen> {
                                     color: AppColors.textSecondary,
                                     fontSize: 14))),
                       ]))))),
-      if (_filter == 1) ...[
-        const SectionHeader(title: 'Песни по тематике'),
-        GridView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            primary: false,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 240,
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 14,
-                childAspectRatio: .83),
-            itemCount: data.collections.length,
-            itemBuilder: (_, i) {
-              final item = data.collections[i];
-              return InkWell(
-                  onTap: () => _collection(item),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                            child: SizedBox(
-                                width: double.infinity,
-                                child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(6),
-                                    child: _cover(item)))),
-                        const SizedBox(height: 8),
-                        Text(item.title,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold)),
-                      ]));
-            }),
-      ],
-      if (_filter == 0 || _filter == 4) ...[
-        SectionHeader(
-            title: 'Новинки',
-            actionLabel: _filter == 0 ? 'Все' : null,
-            onAction: () => setState(() => _filter = 4)),
-        for (final song
-            in data.latest.take(_filter == 0 ? 4 : data.latest.length))
-          Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: SongTile(song: song, onTap: () => _openSong(song))),
-        const SizedBox(height: 16),
-      ],
-      if (_filter == 0 || _filter == 2) ...[
-        SectionHeader(
-            title: 'Исполнители',
-            actionLabel: _filter == 0 ? 'Все' : null,
-            onAction: () => setState(() => _filter = 2)),
-        if (_filter == 0)
-          SizedBox(
-              height: 146,
-              child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: artists.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 14),
-                  itemBuilder: (_, i) =>
-                      SizedBox(width: 106, child: _artist(artists[i], i))))
-        else
-          GridView.builder(
+      Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: GridView.count(
+              crossAxisCount: MediaQuery.sizeOf(context).width > 720 ? 4 : 2,
               shrinkWrap: true,
               primary: false,
               physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 150,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: .7),
-              itemCount: artists.length,
-              itemBuilder: (_, i) => _artist(artists[i], i)),
-        const SizedBox(height: 16),
-      ],
-      if (_filter == 0 || _filter == 3) ...[
-        SectionHeader(
-            title: 'Популярные песни',
-            actionLabel: _filter == 0 ? 'Все' : null,
-            onAction: () => setState(() => _filter = 3)),
-        for (final song
-            in data.songs.take(_filter == 0 ? 10 : data.songs.length))
-          Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: SongTile(song: song, onTap: () => _openSong(song))),
-      ]
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              mainAxisExtent: 55,
+              children: quick)),
+      const SizedBox(height: 22),
+      if (data.artists.isNotEmpty) _artists(data.artists),
+      if (data.collections.isNotEmpty) _themes(data.collections),
+      if (data.songs.isNotEmpty) _songPreview('Популярные песни', data.songs),
+      if (data.latest.isNotEmpty) _songPreview('Новинки', data.latest),
     ]);
   }
 
@@ -403,7 +392,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   constraints: const BoxConstraints(maxWidth: 880),
                   child: Column(children: [
                     Expanded(
-                        child: ListView(key: ValueKey(_filter), children: [
+                        child: ListView(children: [
                       _top(),
                       FutureBuilder<HomeSnapshot>(
                           future: _snapshotFuture,

@@ -20,17 +20,19 @@ class SectionHeader extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
+          Expanded(
+              child: Text(
             title,
             style: const TextStyle(
               color: AppColors.textPrimary,
-              fontSize: 22, letterSpacing: -0.7,
+              fontSize: 22,
+              letterSpacing: -0.7,
               fontWeight: FontWeight.w800,
             ),
-          ),
+          )),
           if (actionLabel != null)
-            GestureDetector(
-              onTap: onAction,
+            TextButton(
+              onPressed: onAction,
               child: Row(
                 children: [
                   Text(
