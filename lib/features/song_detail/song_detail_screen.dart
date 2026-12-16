@@ -26,7 +26,7 @@ class SongDetailScreen extends StatefulWidget {
 }
 
 class _SongDetailScreenState extends State<SongDetailScreen> {
-  late Future<SongDetails> _future;
+  late Stream<SongDetails> _stream;
   final _scrollController = ScrollController();
   int _semitones = 0;
   bool _autoScroll = false;
@@ -35,14 +35,14 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _future = widget.repository.fetchSongDetails(widget.song);
+    _stream = widget.repository.watchSong(widget.song);
   }
 
   bool _showChords = false;
 
   void _reload() {
     setState(() {
-      _future = widget.repository.fetchSongDetails(widget.song);
+      _stream = widget.repository.watchSong(widget.song);
     });
   }
 
@@ -102,8 +102,8 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<SongDetails>(
-        future: _future,
+      body: StreamBuilder<SongDetails>(
+        stream: _stream,
         builder: (context, snapshot) {
           final waiting = snapshot.connectionState == ConnectionState.waiting;
           final backup = widget.repository.chordPreview(widget.song);
@@ -182,8 +182,11 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                 child: Row(
                   children: [
                     if (details.chordsUsed.isEmpty)
-                      const Expanded(
-                          child: Text('Текст без аккордов',
+                      Expanded(
+                          child: Text(
+                              snapshot.connectionState == ConnectionState.active
+                                  ? 'Загружаем аккорды…'
+                                  : 'Текст без аккордов',
                               style: TextStyle(color: AppColors.textSecondary)))
                     else ...[
                       const Expanded(

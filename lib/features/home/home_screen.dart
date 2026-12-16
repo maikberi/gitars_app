@@ -36,7 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _reload() {
     setState(() {
-      _snapshotFuture = widget.repository.fetchHomeSnapshot();
+      _snapshotFuture = widget.repository.fetchHomeSnapshot(refresh: true);
     });
   }
 
@@ -102,59 +102,96 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _cover(SongCollection item) {
+    if (item.imageUrl?.startsWith('data/') == true) {
+      return Image.network(item.imageUrl!,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const Icon(Icons.music_note_rounded));
+    }
     final slug = Uri.parse(item.link).pathSegments.skip(1).firstOrNull;
     return Image.asset('lib/images/${themes[slug]?.$2 ?? 'pstol2'}.png',
         fit: BoxFit.cover);
   }
 
-  Widget _top() {
-    return SizedBox(
-        height: 68,
-        child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              Center(
-                  child: Semantics(
-                      label: 'Профиль гитариста',
-                      child: InkWell(
-                          onTap: () => widget.selectTab(5),
-                          child: const CircleAvatar(
-                              radius: 17,
-                              backgroundColor: Color(0xffbcaff8),
-                              child: Text('Г',
-                                  style: TextStyle(
-                                      color: Colors.black,
-                                      fontWeight: FontWeight.bold)))))),
-              const SizedBox(width: 10),
-              for (final entry in ['Все', 'Подборки', 'Исполнители', 'Песни']
-                  .asMap()
-                  .entries)
-                Padding(
-                    padding: const EdgeInsets.only(right: 7),
-                    child: Center(
-                        child: ChoiceChip(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            labelPadding:
-                                const EdgeInsets.symmetric(horizontal: 9),
-                            label: Text(entry.value,
-                                style: TextStyle(
-                                    fontSize: 13,
-                                    color: _filter == entry.key
-                                        ? Colors.black
-                                        : Colors.white)),
-                            backgroundColor: const Color(0xff303030),
-                            showCheckmark: false,
-                            selected: _filter == entry.key,
-                            onSelected: (_) =>
-                                setState(() => _filter = entry.key)))),
-            ]));
-  }
+  static const _tabs = [
+    ('Новинки', Icons.auto_awesome_rounded, 4),
+    ('Популярные песни', Icons.trending_up_rounded, 3),
+    ('Песни по тематике', Icons.collections_bookmark_outlined, 1),
+    ('Популярные исполнители', Icons.people_alt_outlined, 2),
+  ];
+
+  Widget _top() => Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+      child: Column(children: [
+        Row(children: [
+          IconButton(
+              tooltip: 'Профиль',
+              onPressed: () => widget.selectTab(5),
+              icon: const CircleAvatar(
+                  radius: 16,
+                  backgroundColor: Color(0xffbcaff8),
+                  child: Text('Г',
+                      style: TextStyle(
+                          color: Colors.black, fontWeight: FontWeight.bold)))),
+          Expanded(
+              child: InkWell(
+                  onTap: () => setState(() => _filter = 0),
+                  child: const Text('Гитара',
+                      style: TextStyle(
+                          fontSize: 23, fontWeight: FontWeight.bold)))),
+          IconButton(
+              tooltip: 'Обновить каталог',
+              onPressed: _reload,
+              icon: const Icon(Icons.refresh_rounded)),
+        ]),
+        const SizedBox(height: 4),
+        for (var row = 0; row < 2; row++)
+          Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(children: [
+                for (final tab in _tabs.skip(row * 2).take(2))
+                  Expanded(
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Material(
+                              color: _filter == tab.$3
+                                  ? AppColors.primary
+                                  : const Color(0xff303030),
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => setState(() =>
+                                      _filter = _filter == tab.$3 ? 0 : tab.$3),
+                                  child: SizedBox(
+                                      height: 47,
+                                      child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10),
+                                          child: Row(children: [
+                                            Icon(tab.$2,
+                                                size: 18,
+                                                color: _filter == tab.$3
+                                                    ? Colors.black
+                                                    : AppColors.primary),
+                                            const SizedBox(width: 7),
+                                            Expanded(
+                                                child: Text(tab.$1,
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                        height: 1.12,
+                                                        fontSize: 13,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: _filter == tab.$3
+                                                            ? Colors.black
+                                                            : Colors.white))),
+                                          ]))))))),
+              ])),
+      ]));
 
   Widget _body(HomeSnapshot data) {
-    final artists = [...data.artists]..sort((a, b) =>
-        (portraits.containsKey(b.name) ? 1 : 0) -
-        (portraits.containsKey(a.name) ? 1 : 0));
+    final artists = data.artists;
     final quick = [
       if (_filter == 0)
         _quick(
@@ -174,7 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Color(0xff175e50),
                 child: Icon(Icons.grid_view_rounded, color: Color(0xff79ffd6))),
             () => widget.selectTab(4)),
-      for (final item in data.collections)
+      for (final item in data.collections.take(6))
         _quick(item.title, _cover(item), () => _collection(item)),
     ];
     return Column(children: [
@@ -215,7 +252,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     fontSize: 14))),
                       ]))))),
       if (_filter == 1) ...[
-        const SectionHeader(title: 'Подборки'),
+        const SectionHeader(title: 'Песни по тематике'),
         GridView.builder(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             primary: false,
@@ -246,6 +283,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                 const TextStyle(fontWeight: FontWeight.bold)),
                       ]));
             }),
+      ],
+      if (_filter == 0 || _filter == 4) ...[
+        SectionHeader(
+            title: 'Новинки',
+            actionLabel: _filter == 0 ? 'Все' : null,
+            onAction: () => setState(() => _filter = 4)),
+        for (final song
+            in data.latest.take(_filter == 0 ? 4 : data.latest.length))
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: SongTile(song: song, onTap: () => _openSong(song))),
+        const SizedBox(height: 16),
       ],
       if (_filter == 0 || _filter == 2) ...[
         SectionHeader(
@@ -280,8 +329,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_filter == 0 || _filter == 3) ...[
         SectionHeader(
             title: 'Популярные песни',
-            actionLabel: 'Все',
-            onAction: () => widget.selectTab(1)),
+            actionLabel: _filter == 0 ? 'Все' : null,
+            onAction: () => setState(() => _filter = 3)),
         for (final song
             in data.songs.take(_filter == 0 ? 10 : data.songs.length))
           Padding(
@@ -353,9 +402,9 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 880),
                   child: Column(children: [
-                    _top(),
                     Expanded(
                         child: ListView(key: ValueKey(_filter), children: [
+                      _top(),
                       FutureBuilder<HomeSnapshot>(
                           future: _snapshotFuture,
                           builder: (context, snapshot) {

@@ -15,7 +15,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Подборки'), findsOneWidget);
+    expect(find.text('Песни по тематике'), findsOneWidget);
     expect(find.byIcon(Icons.home_rounded), findsOneWidget);
   });
 }

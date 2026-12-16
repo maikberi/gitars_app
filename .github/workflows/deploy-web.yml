@@ -1,6 +1,8 @@
 name: Deploy web app to GitHub Pages
 
 on:
+  schedule:
+    - cron: '17 3 * * *'
   workflow_dispatch: {}
   push:
     branches: [main]
@@ -23,6 +25,11 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
+      - uses: actions/cache@v4
+        with:
+          path: .song-cache
+          key: song-parts-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: song-parts-v1-
       - name: Build browsing catalog from amdm.ru (server-side, no CORS)
         run: dart run tool/build_catalog.dart
       - run: flutter build web --release --base-href /gitars_app/

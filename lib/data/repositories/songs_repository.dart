@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -9,15 +10,18 @@ import '../models/song_search.dart';
 import '../models/discovery.dart';
 import '../services/chords_api_service.dart';
 import '../services/lyrics_service.dart';
+import '../services/song_cache.dart';
 
-/// Данные для трёх горизонтальных секций Главного экрана за один заход.
+/// Данные для разделов Главного экрана за один заход.
 class HomeSnapshot {
   const HomeSnapshot({
     required this.artists,
     required this.collections,
     required this.songs,
+    this.latest = const [],
   });
 
+  final List<SongSummary> latest;
   final List<Artist> artists;
   final List<SongCollection> collections;
   final List<SongSummary> songs;
@@ -32,12 +36,19 @@ class _WebCatalog {
     required this.collections,
     required this.songs,
     required this.bySourceLink,
+    required this.byId,
   });
 
   final List<Artist> artists;
   final List<SongCollection> collections;
   final List<SongSummary> songs;
   final Map<String, List<String>> bySourceLink;
+  final Map<String, SongSummary> byId;
+  List<SongSummary> section(String key) =>
+      (bySourceLink[key] ?? const <String>[])
+          .map((id) => byId[id])
+          .whereType<SongSummary>()
+          .toList();
 }
 
 /// Единая точка доступа к данным о песнях, исполнителях и подборках.
@@ -85,10 +96,13 @@ class SongsRepository {
     });
   }
 
-  Future<_WebCatalog?> _fetchCatalog() async {
+  Future<_WebCatalog?> _fetchCatalog({bool refresh = false}) async {
     try {
       final response = await _httpClient
-          .get(Uri.parse('data/catalog.json'))
+          .get(Uri.parse('data/catalog.json').replace(
+              queryParameters: refresh
+                  ? {'v': DateTime.now().millisecondsSinceEpoch.toString()}
+                  : null))
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) return null;
 
@@ -124,7 +138,11 @@ class SongsRepository {
       };
       final songs = (json['songs'] as List).map((raw) {
         final map = raw as Map<String, dynamic>;
-        map['imageUrl'] = photos[map['artist']] ?? map['imageUrl'];
+        final parts = Uri.parse(map['link']).pathSegments;
+        final images = json['photos'] as Map? ?? {};
+        map['imageUrl'] = (parts.length > 1 ? images[parts[1]] : null) ??
+            photos[map['artist']] ??
+            map['imageUrl'];
         return SongSummary.fromJson(map);
       }).toList();
       // Одинаковые названия на AmDm часто представлены десятком версий.
@@ -146,6 +164,7 @@ class SongsRepository {
         collections: collections,
         songs: unique.values.toList(),
         bySourceLink: bySourceLink,
+        byId: {for (final song in songs) song.id: song},
       );
     } catch (_) {
       return null;
@@ -153,22 +172,18 @@ class SongsRepository {
   }
 
   /// Данные для Главного экрана.
-  Future<HomeSnapshot> fetchHomeSnapshot() async {
+  Future<HomeSnapshot> fetchHomeSnapshot({bool refresh = false}) async {
+    if (refresh && kIsWeb) {
+      final updated = await _fetchCatalog(refresh: true);
+      if (updated != null) _catalogFuture = Future.value(updated);
+    }
     final catalog = await _loadCatalog();
     if (catalog != null) {
-      final popularIds = {
-        ..._progressions.keys.where(
-            (key) => key.contains('/korol_i_shut/') || key.contains('/splin/')),
-        ..._progressions.keys,
-        ...?catalog.bySourceLink['popular']
-      };
-      final byId = {for (final s in catalog.songs) s.id: s};
-      final popular =
-          popularIds.map((id) => byId[id]).whereType<SongSummary>().toList();
       return HomeSnapshot(
         artists: catalog.artists,
         collections: catalog.collections,
-        songs: popular,
+        songs: catalog.section('popular'),
+        latest: catalog.section('latest'),
       );
     }
 
@@ -225,52 +240,84 @@ class SongsRepository {
     if (catalog != null) {
       final ids = catalog.bySourceLink[link];
       if (ids != null) {
-        final byId = {for (final s in catalog.songs) s.id: s};
-        return ids.map((id) => byId[id]).whereType<SongSummary>().toList();
+        return catalog.section(link);
       }
     }
     return _api.fetchSongsFromLink(link);
   }
 
-  /// Текст и аккорды конкретной песни всегда запрашиваются вживую — в
-  /// статический каталог они намеренно не попадают (см. комментарий в
-  /// tool/build_catalog.dart).
   final _recent = <String, SongDetails>{};
+  final _cache = SongCache();
 
-  Future<SongDetails> fetchSongDetails(SongSummary song) async {
-    final cached = _recent[song.link];
-    if (cached != null) return cached;
-    final details =
-        kIsWeb ? await _webDetails(song) : await _api.fetchSongDetails(song);
-    _recent[song.link] = details;
-    if (_recent.length > 50) _recent.remove(_recent.keys.first);
-    return details;
-  }
+  Future<SongDetails> fetchSongDetails(SongSummary song) =>
+      watchSong(song).last;
 
-  Future<SongDetails> _webDetails(SongSummary song) async {
-    // Сначала пробуем получить исходный подбор со встроенными аккордами.
-    // При недоступности прокси не задерживаем показ найденного текста.
-    final original = _api
-        .fetchSongDetails(song)
-        .then<SongDetails?>((d) => d, onError: (_) => null);
+  Stream<SongDetails> watchSong(SongSummary song) async* {
+    final cached =
+        _recent[song.id] ?? (kIsWeb ? await _cache.read(song) : null);
+    if (cached != null) {
+      yield cached;
+      if (cached.chordsUsed.isNotEmpty) return;
+    }
+    final original = _api.fetchSongDetails(song);
+    if (!kIsWeb) {
+      final details = await original;
+      _remember(details);
+      yield details;
+      return;
+    }
     final lyrics = LyricsService(_httpClient)
         .find(song, _anchors[song.id] ?? const {})
-        .then<SongDetails?>(
-            (lines) => lines == null
-                ? null
-                : SongDetails(
-                    summary: song, lines: lines, fromLyricsService: true),
-            onError: (_) => null);
-    final first = await Future.any([original, lyrics]);
-    if (first != null && !first.fromLyricsService) return first;
-    final source = await original.timeout(const Duration(milliseconds: 450),
-        onTimeout: () => null);
-    if (source != null) return source;
-    final fallback = first ?? await lyrics;
-    if (fallback != null) return fallback;
-    final last = await original;
-    if (last != null) return last;
-    throw ChordsApiException('Текст песни сейчас недоступен');
+        .then((lines) => lines == null
+            ? null
+            : SongDetails(
+                summary: song, lines: lines, fromLyricsService: true));
+    yield* bestSong([original, lyrics], cached: cached).map((song) {
+      _remember(song);
+      return song;
+    });
+  }
+
+  void _remember(SongDetails details) {
+    _recent[details.summary.id] = details;
+    if (_recent.length > 50) _recent.remove(_recent.keys.first);
+    if (kIsWeb) unawaited(_cache.write(details));
+  }
+
+  /// Первые слова сразу видны, поздний подбор с аккордами заменяет их.
+  static Stream<SongDetails> bestSong(List<Future<SongDetails?>> sources,
+      {SongDetails? cached}) {
+    final stream = StreamController<SongDetails>();
+    if (sources.isEmpty)
+      return cached == null
+          ? Stream.error(ChordsApiException('Текст недоступен'))
+          : const Stream.empty();
+    var pending = sources.length;
+    var score = cached == null ? 0 : 1;
+    void accept(SongDetails? value) {
+      if (stream.isClosed) return;
+      if (value != null &&
+          value.lines.any((l) => !l.isChordLine && l.text.trim().isNotEmpty)) {
+        final rank = value.chordsUsed.isEmpty
+            ? 1
+            : value.fromLyricsService
+                ? 2
+                : 3;
+        if (rank > score) {
+          stream.add(value);
+          score = rank;
+        }
+      }
+      if (--pending == 0 || score == 3) {
+        if (score == 0) stream.addError(ChordsApiException('Текст недоступен'));
+        stream.close();
+      }
+    }
+
+    for (final source in sources) {
+      source.then(accept, onError: (_) => accept(null));
+    }
+    return stream.stream;
   }
 
   void dispose() {

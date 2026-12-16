@@ -31,7 +31,7 @@ class ChordsApiService {
   final http.Client _client;
   static const _baseUrl = AmdmParser.baseUrl;
   static const _nativeTimeout = Duration(seconds: 12);
-  static const _proxyTimeout = Duration(seconds: 9);
+  static const _proxyTimeout = Duration(seconds: 5);
 
   /// В браузере (Flutter Web) прямой запрос к amdm.ru с чужого домена
   /// блокируется политикой CORS — amdm.ru не присылает заголовок

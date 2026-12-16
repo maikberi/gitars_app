@@ -222,9 +222,18 @@ Future<void> main() async {
         stored[id] != null &&
         now.difference(DateTime.parse(stored[id]['time'])).inDays <
             (progressions.containsKey(id) ? 30 : 7);
-    final extra = allSongs.keys
-        .where((id) => !fresh(id) && !featured.contains(id))
-        .take(40);
+    // Сначала новые песни разных исполнителей, затем старые записи.
+    final candidates = allSongs.keys
+        .where((id) => !featured.contains(id) && !fresh(id))
+        .toList()
+      ..shuffle();
+    final seenArtists = <String>{};
+    final unseen = candidates.where((id) => !stored.containsKey(id)).toList();
+    final extra = <String>{
+      ...unseen.where((id) => seenArtists.add(allSongs[id]!.artist)),
+      ...unseen,
+      ...candidates,
+    }.take(80);
     for (final id in [...featured, ...extra]) {
       if (fresh(id)) continue;
       final song = allSongs[id]!;
@@ -256,8 +265,8 @@ Future<void> main() async {
         stderr.writeln('No chords for $id: $e');
       }
     }
-    stdout.writeln(
-        'Check progressions: ${progressions.length} of ${featured.length}');
+    stdout
+        .writeln('Progressions: ${progressions.length} of ${allSongs.length}');
     stdout.writeln('IMAGES ${artists.where((a) => a.imageUrl != null).length}');
     if (progressions.isEmpty) throw StateError('No progressions');
     await cache.create(recursive: true);
