@@ -79,14 +79,17 @@ class AmdmParser {
     for (final a in doc.querySelectorAll('a[href]')) {
       final uri = Uri.tryParse(baseUrl)
           ?.resolveUri(Uri.tryParse(a.attributes['href']!) ?? Uri());
-      if (uri == null || !{'amdm.ru', 'www.amdm.ru'}.contains(uri.host))
+      if (uri == null || !{'amdm.ru', 'www.amdm.ru'}.contains(uri.host)) {
         continue;
+      }
       final parts = uri.pathSegments;
       if (parts.length < 4 ||
           parts[0] != 'akkordi' ||
           parts[1] != slug ||
           int.tryParse(parts[2]) == null ||
-          parts[3].isEmpty) continue;
+          parts[3].isEmpty) {
+        continue;
+      }
       final title = a.text.trim().replaceAll(RegExp(r'\s+'), ' ');
       if (title.isEmpty) continue;
       songs.putIfAbsent(

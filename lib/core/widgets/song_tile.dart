@@ -29,9 +29,22 @@ class SongTile extends StatelessWidget {
               child: Container(
                 width: 46,
                 height: 46,
-                color: AppColors.surfaceElevated,
+                decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                      const [
+                        Color(0xff276454),
+                        Color(0xff514579),
+                        Color(0xff365d84),
+                        Color(0xff814f43)
+                      ][song.title.length % 4],
+                      AppColors.surfaceElevated
+                    ])),
                 child: song.imageUrl == null
-                    ? const Icon(Icons.music_note_rounded, color: AppColors.primary)
+                    ? const Icon(Icons.album_rounded,
+                        color: AppColors.textPrimary)
                     : Image.network(
                         withCorsProxyIfWeb(song.imageUrl!),
                         fit: BoxFit.cover,

@@ -39,6 +39,27 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     _future = widget.repository.fetchSongDetails(widget.song);
   }
 
+  Widget _source() {
+    final uri = Uri.tryParse(widget.song.link);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        !{'amdm.ru', 'www.amdm.ru'}.contains(uri.host)) {
+      return const SizedBox.shrink();
+    }
+    return TextButton.icon(
+        icon: const Icon(Icons.open_in_new, size: 17),
+        label: const Text('Открыть на AmDm'),
+        onPressed: () async {
+          try {
+            if (await launchUrl(uri)) return;
+          } catch (_) {}
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Не удалось открыть ссылку')));
+          }
+        });
+  }
+
   void _reload() {
     setState(() {
       _future = widget.repository.fetchSongDetails(widget.song);
@@ -104,38 +125,43 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       body: FutureBuilder<SongDetails>(
         future: _future,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const LoadingView(height: 500);
-          }
-          if (snapshot.hasError) {
-            final uri = Uri.tryParse(widget.song.link);
-            return Center(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ErrorView(
-              height: 180,
-              message: 'Не удалось загрузить песню.\n${snapshot.error}',
-              onRetry: _reload,
-            ),
-            if (uri != null && uri.scheme == 'https' && (uri.host == 'amdm.ru' || uri.host == 'www.amdm.ru'))
-              OutlinedButton.icon(icon: const Icon(Icons.open_in_new), label: const Text('Открыть на AmDm'),
-                onPressed: () async {
-                  try {
-                    if (await launchUrl(uri)) return;
-                  } catch (_) {
-                    // Браузер может запретить новое окно.
-                  }
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Не удалось открыть ссылку')));
-                }),
+          final waiting = snapshot.connectionState == ConnectionState.waiting;
+          final details =
+              snapshot.data ?? widget.repository.chordPreview(widget.song);
+          if (details == null) {
+            return Center(
+                child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (waiting)
+                const LoadingView(height: 100)
+              else
+                ErrorView(
+                    height: 180,
+                    message:
+                        'Текст и аккорды не загрузились.\nПопробуй открыть оригинал.',
+                    onRetry: _reload),
+              _source(),
             ])));
           }
-          final details = snapshot.data!;
           return Column(
             children: [
+              if (snapshot.data == null) ...[
+                if (waiting) const LinearProgressIndicator(minHeight: 2),
+                Row(children: [
+                  const SizedBox(width: 16),
+                  const Expanded(
+                      child: Text('Только аккорды',
+                          style: TextStyle(color: AppColors.textSecondary))),
+                  _source()
+                ]),
+              ],
               if (details.chordsUsed.isNotEmpty)
                 SizedBox(
                   height: 144,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     itemCount: details.chordsUsed.length,
                     separatorBuilder: (_, __) => const SizedBox(width: 8),
                     itemBuilder: (context, index) {
@@ -143,28 +169,36 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                         details.chordsUsed[index],
                         _semitones,
                       );
-                      return SizedBox(width: 104, child: ChordCard(name: chord));
+                      return SizedBox(
+                          width: 104, child: ChordCard(name: chord));
                     },
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Row(
                   children: [
-                    const Text('Тональность', style: TextStyle(color: AppColors.textSecondary)),
-                    const Spacer(),
+                    const Expanded(
+                        child: Text('Тональность',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: AppColors.textSecondary))),
                     IconButton(
                       onPressed: () => setState(() => _semitones--),
-                      icon: const Icon(Icons.remove_circle_outline, color: AppColors.primary),
+                      icon: const Icon(Icons.remove_circle_outline,
+                          color: AppColors.primary),
                     ),
                     Text('${_semitones >= 0 ? '+' : ''}$_semitones',
                         style: const TextStyle(color: AppColors.textPrimary)),
                     IconButton(
                       onPressed: () => setState(() => _semitones++),
-                      icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
+                      icon: const Icon(Icons.add_circle_outline,
+                          color: AppColors.primary),
                     ),
                     const SizedBox(width: 8),
-                    const Text('Автопрокрутка', style: TextStyle(color: AppColors.textSecondary)),
+                    const Tooltip(
+                        message: 'Автопрокрутка',
+                        child: Icon(Icons.vertical_align_bottom_rounded)),
                     Switch(
                       value: _autoScroll,
                       activeColor: AppColors.primary,
@@ -187,9 +221,13 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                       return Text(
                         text.isEmpty ? ' ' : text,
                         style: TextStyle(
-                          color: line.isChordLine ? AppColors.primary : AppColors.textPrimary,
-                          fontWeight: line.isChordLine ? FontWeight.w700 : FontWeight.w400,
-                          fontFamily: 'monospace',
+                          color: line.isChordLine
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
+                          fontWeight: line.isChordLine
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                          fontFamily: 'Roboto',
                           fontSize: 15,
                           height: 1.5,
                         ),

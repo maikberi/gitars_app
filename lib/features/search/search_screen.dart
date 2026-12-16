@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../data/models/chord.dart';
@@ -30,10 +31,27 @@ class _SearchScreenState extends State<SearchScreen> {
   String _query = '';
   Future<List<SongSummary>>? _future;
 
+  Timer? _timer;
+  void _change(String query) {
+    _timer?.cancel();
+    if (query.trim().isEmpty || _scope == _SearchScope.chords) {
+      _runSearch(query);
+    } else {
+      _timer =
+          Timer(const Duration(milliseconds: 300), () => _runSearch(query));
+    }
+  }
+
+  void _select(_SearchScope scope) {
+    _scope = scope;
+    _runSearch(_controller.text);
+  }
+
   void _runSearch(String query) {
+    _timer?.cancel();
     setState(() {
       _query = query;
-      _future = query.trim().isEmpty
+      _future = _scope == _SearchScope.chords || query.trim().isEmpty
           ? null
           : widget.repository.fetchSongsPage(page: 1, query: query.trim());
     });
@@ -41,6 +59,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
+    _timer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -59,7 +78,8 @@ class _SearchScreenState extends State<SearchScreen> {
                 children: [
                   IconButton(
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+                    icon: const Icon(Icons.arrow_back,
+                        color: AppColors.textPrimary),
                   ),
                   const Text(
                     'Поиск',
@@ -78,34 +98,36 @@ class _SearchScreenState extends State<SearchScreen> {
                 controller: _controller,
                 autofocus: true,
                 hintText: 'Поиск песен, исполнителей, аккордов...',
-                onChanged: _runSearch,
+                onChanged: _change,
                 onSubmitted: _runSearch,
               ),
             ),
             const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  ChoiceChip(
-                    label: const Text('Песни'),
-                    selected: _scope == _SearchScope.songs,
-                    onSelected: (_) => setState(() => _scope = _SearchScope.songs),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Исполнители'),
-                    selected: _scope == _SearchScope.artists,
-                    onSelected: (_) => setState(() => _scope = _SearchScope.artists),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Аккорды'),
-                    selected: _scope == _SearchScope.chords,
-                    onSelected: (_) => setState(() => _scope = _SearchScope.chords),
-                  ),
-                ],
-              ),
+              child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Песни'),
+                        selected: _scope == _SearchScope.songs,
+                        onSelected: (_) => _select(_SearchScope.songs),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Исполнители'),
+                        selected: _scope == _SearchScope.artists,
+                        onSelected: (_) => _select(_SearchScope.artists),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Аккорды'),
+                        selected: _scope == _SearchScope.chords,
+                        onSelected: (_) => _select(_SearchScope.chords),
+                      ),
+                    ],
+                  )),
             ),
             const SizedBox(height: 8),
             Expanded(child: _buildResults()),
@@ -164,7 +186,10 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
                 title: Text(song.artist,
                     style: const TextStyle(color: AppColors.textPrimary)),
-                onTap: () => _runSearch(song.artist),
+                onTap: () {
+                  _controller.text = song.artist;
+                  _select(_SearchScope.songs);
+                },
               );
             },
           );
@@ -201,14 +226,16 @@ class _ChordResults extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final filtered = ChordShape.names
-        .where((c) => c.toLowerCase().contains(ChordShape.normalize(query).toLowerCase()))
+        .where((c) =>
+            c.toLowerCase().contains(ChordShape.normalize(query).toLowerCase()))
         .toList();
     if (filtered.isEmpty) {
       return const EmptyView(message: 'Аккорд не найден');
     }
     return GridView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 175,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 175,
         mainAxisSpacing: 14,
         crossAxisSpacing: 14,
         childAspectRatio: 0.80,

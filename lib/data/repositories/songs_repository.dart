@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 
 import '../models/artist.dart';
 import '../models/song.dart';
+import '../models/song_search.dart';
+import '../models/discovery.dart';
 import '../services/chords_api_service.dart';
 
 /// Данные для трёх горизонтальных секций Главного экрана за один заход.
@@ -48,6 +50,15 @@ class SongsRepository {
   final http.Client _httpClient;
 
   Future<_WebCatalog?>? _catalogFuture;
+  final _progressions = <String, List<String>>{};
+
+  SongDetails? chordPreview(SongSummary song) {
+    final rows = _progressions[song.id];
+    if (rows == null || rows.isEmpty) return null;
+    return SongDetails(summary: song, lines: [
+      for (final row in rows) SongLine(text: row, isChordLine: true)
+    ]);
+  }
 
   /// URL SVG-диаграммы аккорда на amdm.ru. Судя по реальным ссылкам с их
   /// страницы песни, `#` в имени аккорда заменяется на `w`
@@ -66,17 +77,25 @@ class SongsRepository {
   /// вызывающий код идёт в живой запрос через ChordsApiService.
   Future<_WebCatalog?> _loadCatalog() {
     if (!kIsWeb) return Future.value(null);
-    return _catalogFuture ??= _fetchCatalog();
+    return _catalogFuture ??= _fetchCatalog().then((value) {
+      if (value == null) _catalogFuture = null;
+      return value;
+    });
   }
 
   Future<_WebCatalog?> _fetchCatalog() async {
     try {
       final response = await _httpClient
           .get(Uri.parse('data/catalog.json'))
-          .timeout(const Duration(seconds: 8));
+          .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) return null;
 
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      final json =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      for (final entry in (json['progressions'] as Map? ?? {}).entries) {
+        _progressions[entry.key as String] =
+            (entry.value as List).cast<String>();
+      }
       final artists = (json['artists'] as List).map((raw) {
         final map = raw as Map<String, dynamic>;
         return Artist(
@@ -96,6 +115,15 @@ class SongsRepository {
       final songs = (json['songs'] as List)
           .map((raw) => SongSummary.fromJson(raw as Map<String, dynamic>))
           .toList();
+      // Одинаковые названия на AmDm часто представлены десятком версий.
+      // Сначала показываем версию с доступными аккордами.
+      final unique = <String, SongSummary>{};
+      for (final song in songs) {
+        final key = '${song.artist}\n${song.title}'.toLowerCase();
+        if (!unique.containsKey(key) || _progressions.containsKey(song.id)) {
+          unique[key] = song;
+        }
+      }
       final bySourceLink = (json['bySourceLink'] as Map<String, dynamic>).map(
         (key, value) => MapEntry(key, (value as List).cast<String>()),
       );
@@ -104,7 +132,7 @@ class SongsRepository {
       return _WebCatalog(
         artists: artists,
         collections: collections,
-        songs: songs,
+        songs: unique.values.toList(),
         bySourceLink: bySourceLink,
       );
     } catch (_) {
@@ -116,9 +144,15 @@ class SongsRepository {
   Future<HomeSnapshot> fetchHomeSnapshot() async {
     final catalog = await _loadCatalog();
     if (catalog != null) {
-      final popularIds = catalog.bySourceLink['popular'] ?? const [];
+      final popularIds = {
+        ..._progressions.keys.where(
+            (key) => key.contains('/korol_i_shut/') || key.contains('/splin/')),
+        ..._progressions.keys,
+        ...?catalog.bySourceLink['popular']
+      };
       final byId = {for (final s in catalog.songs) s.id: s};
-      final popular = popularIds.map((id) => byId[id]).whereType<SongSummary>().toList();
+      final popular =
+          popularIds.map((id) => byId[id]).whereType<SongSummary>().toList();
       return HomeSnapshot(
         artists: catalog.artists,
         collections: catalog.collections,
@@ -147,25 +181,30 @@ class SongsRepository {
   Future<List<SongCollection>> fetchThemeCollections() async {
     final catalog = await _loadCatalog();
     if (catalog != null) return catalog.collections;
-    return _api.fetchThemeCollections();
+    return themeCollections;
   }
 
   /// Список песен: без [query] — общий каталог (на вебе — все песни из
   /// собранного каталога, единой страницей); с [query] — поиск по
   /// названию/исполнителю внутри каталога на вебе, либо живой поиск через
   /// amdm.ru на остальных платформах.
-  Future<List<SongSummary>> fetchSongsPage({required int page, String? query}) async {
+  Future<List<SongSummary>> fetchSongsPage(
+      {required int page, String? query}) async {
     final catalog = await _loadCatalog();
     if (catalog != null) {
       if (page > 1) return const [];
       if (query == null || query.trim().isEmpty) return catalog.songs;
-      final needle = query.trim().toLowerCase();
-      return catalog.songs
-          .where((s) =>
-              s.title.toLowerCase().contains(needle) ||
-              s.artist.toLowerCase().contains(needle))
-          .toList();
+      final hits = searchSongs(catalog.songs, query);
+      if (hits.isNotEmpty || query.trim().length < 3) return hits;
+      // Запросы вне каталога можно найти через живой поиск.
+      try {
+        return await _api.fetchSongsPage(page: 1, query: query.trim());
+      } on ChordsApiException {
+        throw ChordsApiException(
+            'В каталоге совпадений нет. Поиск на AmDm сейчас недоступен.');
+      }
     }
+    if (page > 1) return const [];
     return _api.fetchSongsPage(page: page, query: query);
   }
 

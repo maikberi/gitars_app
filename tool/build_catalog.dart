@@ -127,7 +127,9 @@ Future<void> main() async {
       final uri = Uri.parse(song.link);
       if (uri.scheme != 'https' ||
           uri.host != 'amdm.ru' ||
-          !uri.path.startsWith('/akkordi/')) continue;
+          !uri.path.startsWith('/akkordi/')) {
+        continue;
+      }
       try {
         final doc = await _getDoc(client, song.link);
         final chords = AmdmParser.chordRows(doc);

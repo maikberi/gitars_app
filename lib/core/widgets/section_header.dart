@@ -16,7 +16,7 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -24,8 +24,8 @@ class SectionHeader extends StatelessWidget {
             title,
             style: const TextStyle(
               color: AppColors.textPrimary,
-              fontSize: 19,
-              fontWeight: FontWeight.w700,
+              fontSize: 22, letterSpacing: -0.7,
+              fontWeight: FontWeight.w800,
             ),
           ),
           if (actionLabel != null)

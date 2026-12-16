@@ -15,7 +15,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Гитара'), findsOneWidget);
+    expect(find.text('Подборки'), findsOneWidget);
     expect(find.byIcon(Icons.home_rounded), findsOneWidget);
   });
 }

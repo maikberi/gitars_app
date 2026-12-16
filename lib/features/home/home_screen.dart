@@ -4,7 +4,8 @@ import '../../data/models/artist.dart';
 import '../../data/models/song.dart';
 import '../../data/repositories/songs_repository.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/utils/cors_proxy.dart';
+import '../../data/models/discovery.dart';
+import '../../core/widgets/song_tile.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/state_views.dart';
 import '../collections/collection_songs_screen.dart';
@@ -13,7 +14,9 @@ import '../song_detail/song_detail_screen.dart';
 import '../songs/songs_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.repository});
+  const HomeScreen(
+      {super.key, required this.repository, required this.selectTab});
+  final ValueChanged<int> selectTab;
 
   final SongsRepository repository;
 
@@ -61,372 +64,304 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Гитара',
-                        style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        'Песни. Аккорды. Тюнер. Всё для твоей игры.',
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
-                    ],
-                  ),
-                  IconButton(
-                    onPressed: () {},
-                    icon: const Icon(Icons.settings_outlined,
-                        color: AppColors.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+  int _filter = 0;
+  void _favorites() => Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('Избранное')),
+              body: SongsScreen(
+                  repository: widget.repository, favoritesOnly: true))));
+  void _collection(SongCollection item) => Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (_) => CollectionSongsScreen(
+              title: item.title,
+              link: item.link,
+              repository: widget.repository)));
+
+  Widget _quick(String title, Widget cover, VoidCallback tap) {
+    return Material(
+        color: Colors.white.withValues(alpha: .105),
+        borderRadius: BorderRadius.circular(6),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+            onTap: tap,
+            child: Row(children: [
+              AspectRatio(aspectRatio: 1, child: cover),
+              const SizedBox(width: 9),
+              Expanded(
+                  child: Text(title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w700))),
+              const SizedBox(width: 4),
+            ])));
+  }
+
+  Widget _cover(SongCollection item) {
+    final slug = Uri.parse(item.link).pathSegments.skip(1).firstOrNull;
+    return Image.asset('lib/images/${themes[slug]?.$2 ?? 'pstol2'}.png',
+        fit: BoxFit.cover);
+  }
+
+  Widget _top() {
+    return SizedBox(
+        height: 68,
+        child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              Center(
+                  child: Semantics(
+                      label: 'Профиль гитариста',
+                      child: InkWell(
+                          onTap: () => widget.selectTab(5),
+                          child: const CircleAvatar(
+                              radius: 17,
+                              backgroundColor: Color(0xffbcaff8),
+                              child: Text('Г',
+                                  style: TextStyle(
+                                      color: Colors.black,
+                                      fontWeight: FontWeight.bold)))))),
+              const SizedBox(width: 10),
+              for (final entry in ['Все', 'Подборки', 'Исполнители', 'Песни']
+                  .asMap()
+                  .entries)
+                Padding(
+                    padding: const EdgeInsets.only(right: 7),
+                    child: Center(
+                        child: ChoiceChip(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            labelPadding:
+                                const EdgeInsets.symmetric(horizontal: 9),
+                            label: Text(entry.value,
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    color: _filter == entry.key
+                                        ? Colors.black
+                                        : Colors.white)),
+                            backgroundColor: const Color(0xff303030),
+                            showCheckmark: false,
+                            selected: _filter == entry.key,
+                            onSelected: (_) =>
+                                setState(() => _filter = entry.key)))),
+            ]));
+  }
+
+  Widget _body(HomeSnapshot data) {
+    final artists = [...data.artists]..sort((a, b) =>
+        (portraits.containsKey(b.name) ? 1 : 0) -
+        (portraits.containsKey(a.name) ? 1 : 0));
+    final quick = [
+      if (_filter == 0)
+        _quick(
+            'Избранное',
+            const DecoratedBox(
+                decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xff4212dd), Color(0xffb6d8cf)])),
+                child: Icon(Icons.favorite_rounded, color: Colors.white)),
+            _favorites),
+      if (_filter == 0)
+        _quick(
+            'Аккорды',
+            const ColoredBox(
+                color: Color(0xff175e50),
+                child: Icon(Icons.grid_view_rounded, color: Color(0xff79ffd6))),
+            () => widget.selectTab(4)),
+      for (final item in data.collections)
+        _quick(item.title, _cover(item), () => _collection(item)),
+    ];
+    return Column(children: [
+      if (_filter == 0)
+        Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: GridView.count(
+                crossAxisCount: MediaQuery.sizeOf(context).width > 720 ? 4 : 2,
+                shrinkWrap: true,
+                primary: false,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                mainAxisExtent: 55,
+                children: quick)),
+      Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          child: Material(
+              color: const Color(0xff282828),
+              borderRadius: BorderRadius.circular(28),
               child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SearchScreen(repository: widget.repository),
-                  ),
-                ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.search, color: AppColors.textSecondary),
-                      SizedBox(width: 10),
-                      Text(
-                        'Поиск песен, исполнителей, аккордов...',
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SongsScreen(repository: widget.repository),
-                  ),
-                ),
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: AppColors.heroGradient,
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Начни играть сегодня',
-                              style: TextStyle(
-                                color: Colors.black,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            SizedBox(height: 4),
-                            Text(
-                              'Популярные песни, простые аккорды и всё,\nчто нужно для старта',
-                              style: TextStyle(color: Colors.black87, fontSize: 13),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: const BoxDecoration(
-                          color: Colors.black,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.play_arrow_rounded,
-                            color: AppColors.primary),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-          SliverToBoxAdapter(
-            child: SectionHeader(
-              title: 'Популярное',
-              actionLabel: 'Смотреть все',
-              onAction: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => SongsScreen(repository: widget.repository),
-                ),
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: FutureBuilder<HomeSnapshot>(
-              future: _snapshotFuture,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const LoadingView(height: 300);
-                }
-                if (snapshot.hasError) {
-                  return ErrorView(
-                    height: 300,
-                    message: 'Не удалось загрузить данные.\n${snapshot.error}',
-                    onRetry: _reload,
-                  );
-                }
-                final data = snapshot.data!;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      height: 128,
-                      child: data.songs.isEmpty
-                          ? const EmptyView(message: 'Пока пусто', height: 128)
-                          : ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              itemCount: data.songs.length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 14),
-                              itemBuilder: (context, index) {
-                                final song = data.songs[index];
-                                return _PopularSongCard(
-                                  song: song,
-                                  onTap: () => _openSong(song),
-                                );
-                              },
-                            ),
-                    ),
-                    const SizedBox(height: 24),
-                    const SectionHeader(title: 'Подборки', actionLabel: 'Смотреть все'),
-                    SizedBox(
-                      height: 110,
-                      child: data.collections.isEmpty
-                          ? const EmptyView(message: 'Пока пусто', height: 110)
-                          : ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              itemCount: data.collections.length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 14),
-                              itemBuilder: (context, index) {
-                                final collection = data.collections[index];
-                                return _CollectionCard(
-                                  collection: collection,
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => CollectionSongsScreen(
-                                        title: collection.title,
-                                        link: collection.link,
-                                        repository: widget.repository,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                    const SizedBox(height: 24),
-                    const SectionHeader(title: 'Популярные исполнители'),
-                    SizedBox(
-                      height: 110,
-                      child: data.artists.isEmpty
-                          ? const EmptyView(message: 'Пока пусто', height: 110)
-                          : ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              itemCount: data.artists.length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 18),
-                              itemBuilder: (context, index) {
-                                final artist = data.artists[index];
-                                return _ArtistAvatar(
-                                  artist: artist,
-                                  onTap: () => _openArtist(artist),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-        ],
-      ),
-    );
+                  borderRadius: BorderRadius.circular(28),
+                  onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) =>
+                              SearchScreen(repository: widget.repository))),
+                  child: const Padding(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Row(children: [
+                        Icon(Icons.search_rounded, size: 23),
+                        SizedBox(width: 10),
+                        Expanded(
+                            child: Text('Песня, исполнитель или аккорд',
+                                style: TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 14))),
+                      ]))))),
+      if (_filter == 1) ...[
+        const SectionHeader(title: 'Подборки'),
+        GridView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            primary: false,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 240,
+                mainAxisSpacing: 16,
+                crossAxisSpacing: 14,
+                childAspectRatio: .83),
+            itemCount: data.collections.length,
+            itemBuilder: (_, i) {
+              final item = data.collections[i];
+              return InkWell(
+                  onTap: () => _collection(item),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                            child: SizedBox(
+                                width: double.infinity,
+                                child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: _cover(item)))),
+                        const SizedBox(height: 8),
+                        Text(item.title,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                      ]));
+            }),
+      ],
+      if (_filter == 0 || _filter == 2) ...[
+        SectionHeader(
+            title: 'Исполнители',
+            actionLabel: _filter == 0 ? 'Все' : null,
+            onAction: () => setState(() => _filter = 2)),
+        if (_filter == 0)
+          SizedBox(
+              height: 146,
+              child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: artists.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 14),
+                  itemBuilder: (_, i) =>
+                      SizedBox(width: 106, child: _artist(artists[i], i))))
+        else
+          GridView.builder(
+              shrinkWrap: true,
+              primary: false,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 150,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: .7),
+              itemCount: artists.length,
+              itemBuilder: (_, i) => _artist(artists[i], i)),
+        const SizedBox(height: 16),
+      ],
+      if (_filter == 0 || _filter == 3) ...[
+        SectionHeader(
+            title: 'Популярные песни',
+            actionLabel: 'Все',
+            onAction: () => widget.selectTab(1)),
+        for (final song
+            in data.songs.take(_filter == 0 ? 10 : data.songs.length))
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: SongTile(song: song, onTap: () => _openSong(song))),
+      ]
+    ]);
   }
-}
 
-class _PopularSongCard extends StatelessWidget {
-  const _PopularSongCard({required this.song, required this.onTap});
-  final SongSummary song;
-  final VoidCallback onTap;
+  Widget _artist(Artist artist, int index) {
+    final photo = portraits[artist.name];
+    const colors = [
+      Color(0xff295d51),
+      Color(0xff504270),
+      Color(0xff73432c),
+      Color(0xff334e77)
+    ];
+    return InkWell(
+        onTap: () => _openArtist(artist),
+        child: Column(children: [
+          AspectRatio(
+              aspectRatio: 1,
+              child: CircleAvatar(
+                  backgroundColor: colors[index % 4],
+                  backgroundImage: photo == null
+                      ? null
+                      : AssetImage('lib/images/$photo.png'),
+                  child: photo == null
+                      ? Text(artist.name.characters.first,
+                          style: const TextStyle(
+                              fontSize: 34,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white))
+                      : null)),
+          const SizedBox(height: 7),
+          Flexible(
+              child: Text(artist.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600))),
+        ]));
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: SizedBox(
-        width: 96,
-        child: Column(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(48),
-              child: Container(
-                width: 72,
-                height: 72,
-                color: AppColors.surfaceElevated,
-                child: song.imageUrl == null
-                    ? const Icon(Icons.album_rounded, color: AppColors.primary)
-                    : Image.network(
-                        withCorsProxyIfWeb(song.imageUrl!),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) =>
-                            const Icon(Icons.album_rounded, color: AppColors.primary),
-                      ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              song.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 13),
-            ),
-            Text(
-              song.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
-            ),
+  Widget build(BuildContext context) => DecoratedBox(
+      decoration: const BoxDecoration(
+          gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomCenter,
+              stops: [
+            0,
+            .42,
+            1
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CollectionCard extends StatelessWidget {
-  const _CollectionCard({required this.collection, required this.onTap});
-  final SongCollection collection;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        width: 150,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          image: collection.imageUrl == null
-              ? null
-              : DecorationImage(
-                  image: NetworkImage(withCorsProxyIfWeb(collection.imageUrl!)),
-                  fit: BoxFit.cover,
-                  colorFilter: ColorFilter.mode(
-                    Colors.black.withOpacity(0.35),
-                    BlendMode.darken,
-                  ),
-                ),
-        ),
-        padding: const EdgeInsets.all(12),
-        alignment: Alignment.bottomLeft,
-        child: Text(
-          collection.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ArtistAvatar extends StatelessWidget {
-  const _ArtistAvatar({required this.artist, required this.onTap});
-  final Artist artist;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(40),
-      child: SizedBox(
-        width: 76,
-        child: Column(
-          children: [
-            CircleAvatar(
-              radius: 32,
-              backgroundColor: AppColors.surfaceElevated,
-              backgroundImage: artist.imageUrl != null
-                  ? NetworkImage(withCorsProxyIfWeb(artist.imageUrl!))
-                  : null,
-              child: artist.imageUrl == null
-                  ? const Icon(Icons.person, color: AppColors.textSecondary)
-                  : null,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              artist.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.textPrimary, fontSize: 12),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+              colors: [
+            Color(0xff332440),
+            AppColors.background,
+            AppColors.background
+          ])),
+      child: SafeArea(
+          child: Center(
+              child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 880),
+                  child: Column(children: [
+                    _top(),
+                    Expanded(
+                        child: ListView(key: ValueKey(_filter), children: [
+                      FutureBuilder<HomeSnapshot>(
+                          future: _snapshotFuture,
+                          builder: (context, snapshot) {
+                            if (snapshot.hasError) {
+                              return ErrorView(
+                                  message: 'Не удалось загрузить каталог',
+                                  onRetry: _reload);
+                            }
+                            return snapshot.hasData
+                                ? _body(snapshot.data!)
+                                : const LoadingView();
+                          })
+                    ])),
+                  ])))));
 }

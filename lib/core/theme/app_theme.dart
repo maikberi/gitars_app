@@ -62,14 +62,16 @@ class AppTheme {
       chipTheme: base.chipTheme.copyWith(
         backgroundColor: AppColors.surface,
         selectedColor: AppColors.primary,
-        labelStyle: const TextStyle(color: AppColors.textPrimary),
+        showCheckmark: false,
+        labelStyle: const TextStyle(
+            color: AppColors.textPrimary, fontWeight: FontWeight.w600),
         secondaryLabelStyle: const TextStyle(color: Colors.black),
         side: BorderSide.none,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: AppColors.background,
-        selectedItemColor: AppColors.primary,
+        backgroundColor: AppColors.surface,
+        selectedItemColor: AppColors.textPrimary,
         unselectedItemColor: AppColors.textSecondary,
         type: BottomNavigationBarType.fixed,
         showUnselectedLabels: true,

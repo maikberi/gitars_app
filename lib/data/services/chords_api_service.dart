@@ -24,7 +24,8 @@ class ChordsApiException implements Exception {
 /// берутся с открытых страниц источника и превращаются в типизированные
 /// модели через [AmdmParser]. Здесь — только сетевая часть: получить HTML.
 class ChordsApiService {
-  ChordsApiService({http.Client? client, this.useProxies = kIsWeb}) : _client = client ?? http.Client();
+  ChordsApiService({http.Client? client, this.useProxies = kIsWeb})
+      : _client = client ?? http.Client();
 
   final bool useProxies;
   final http.Client _client;
@@ -125,7 +126,15 @@ class ChordsApiService {
   /// Список песен по произвольной ссылке исполнителя/подборки/темы —
   /// на amdm.ru все они используют одну и ту же вёрстку списка.
   Future<List<SongSummary>> fetchSongsFromLink(String link) async {
-    final doc = await _getDocument(Uri.parse(link));
+    final uri = Uri.parse(link);
+    final doc = await _getDocument(uri);
+    final slug = uri.pathSegments.skip(1).firstOrNull;
+    if (slug != null) {
+      final label =
+          doc.querySelector('h1')?.text.trim() ?? slug.replaceAll('_', ' ');
+      final items = AmdmParser.artistSongs(doc, slug, label);
+      if (items.isNotEmpty) return items;
+    }
     return AmdmParser.parseSongRows(doc);
   }
 
@@ -144,7 +153,9 @@ class ChordsApiService {
   /// Полный текст с аккордами для конкретной песни.
   Future<SongDetails> fetchSongDetails(SongSummary song) async {
     final uri = Uri.parse(song.link);
-    final doc = useProxies ? await _raceProxies(uri, song: true) : await _getDocument(uri);
+    final doc = useProxies
+        ? await _raceProxies(uri, song: true)
+        : await _getDocument(uri);
     final lines = AmdmParser.parseSongLines(doc);
     if (lines == null) {
       throw ChordsApiException('Текст песни не найден');

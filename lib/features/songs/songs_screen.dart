@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../../data/models/song_search.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,7 +13,9 @@ import '../../data/services/favorites_store.dart';
 import '../song_detail/song_detail_screen.dart';
 
 class SongsScreen extends StatefulWidget {
-  const SongsScreen({super.key, required this.repository});
+  const SongsScreen(
+      {super.key, required this.repository, this.favoritesOnly = false});
+  final bool favoritesOnly;
 
   final SongsRepository repository;
 
@@ -24,9 +28,11 @@ class _SongsScreenState extends State<SongsScreen> {
   final _scrollController = ScrollController();
   final List<SongSummary> _songs = [];
 
+  Timer? _debounce;
+  int _request = 0;
   int _page = 0;
   String? _query;
-  bool _favoritesOnly = false;
+  late bool _favoritesOnly = widget.favoritesOnly;
   bool _isLoading = false;
   bool _hasMore = true;
   Object? _error;
@@ -40,6 +46,7 @@ class _SongsScreenState extends State<SongsScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -55,7 +62,8 @@ class _SongsScreenState extends State<SongsScreen> {
   }
 
   Future<void> _loadMore({bool reset = false}) async {
-    if (_isLoading) return;
+    if (_isLoading && !reset) return;
+    final request = ++_request;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -68,8 +76,9 @@ class _SongsScreenState extends State<SongsScreen> {
 
     final nextPage = _page + 1;
     try {
-      final results = await widget.repository.fetchSongsPage(page: nextPage, query: _query);
-      if (!mounted) return;
+      final results =
+          await widget.repository.fetchSongsPage(page: nextPage, query: _query);
+      if (!mounted || request != _request) return;
       setState(() {
         _page = nextPage;
         _songs.addAll(results);
@@ -77,7 +86,7 @@ class _SongsScreenState extends State<SongsScreen> {
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _error = e;
         _isLoading = false;
@@ -85,16 +94,31 @@ class _SongsScreenState extends State<SongsScreen> {
     }
   }
 
-  void _onSearchChanged(String value) {
+  void _onSearchChanged(String value, {bool submit = false}) {
+    _debounce?.cancel();
+    _request++;
+
+    setState(() {
+      _songs.clear();
+      _isLoading = true;
+      _error = null;
+    });
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
     _query = value.trim().isEmpty ? null : value.trim();
-    _loadMore(reset: true);
+    if (submit || _query == null) {
+      _loadMore(reset: true);
+    } else {
+      _debounce = Timer(
+          const Duration(milliseconds: 300), () => _loadMore(reset: true));
+    }
   }
 
   void _openSong(SongSummary song) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SongDetailScreen(song: song, repository: widget.repository),
+        builder: (_) =>
+            SongDetailScreen(song: song, repository: widget.repository),
       ),
     );
   }
@@ -126,8 +150,9 @@ class _SongsScreenState extends State<SongsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: AppSearchField(
               controller: _searchController,
-              hintText: 'Поиск песен...',
-              onSubmitted: _onSearchChanged,
+              hintText: 'Песня или исполнитель',
+              onChanged: _onSearchChanged,
+              onSubmitted: (v) => _onSearchChanged(v, submit: true),
             ),
           ),
           const SizedBox(height: 12),
@@ -152,7 +177,9 @@ class _SongsScreenState extends State<SongsScreen> {
           const SizedBox(height: 8),
           Expanded(
             child: _favoritesOnly
-                ? _FavoritesList(favorites: favorites.all, onTap: _openSong)
+                ? _FavoritesList(
+                    favorites: searchSongs(favorites.all, _query),
+                    onTap: _openSong)
                 : _buildSongsList(),
           ),
         ],
