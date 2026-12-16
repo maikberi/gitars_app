@@ -33,12 +33,6 @@ Future<void> main() async {
   try {
     stdout.writeln('Fetching homepage…');
     final homeDoc = await _getDoc(client, AmdmParser.baseUrl);
-    for(final path in ['korol_i_shut/23540/kukla_kolduna','splin/23932/vyhoda_net','kino']){
-      final r=await client.get(Uri.parse('https://amdm.ru/akkordi/$path/'));
-      final doc=html_parser.parse(utf8.decode(r.bodyBytes,allowMalformed:true));
-      final lines=AmdmParser.parseSongLines(doc);
-      print('Check $path: ${r.statusCode}, frame: ${r.headers["x-frame-options"]} / ${r.headers["content-security-policy"]}, lines: ${lines?.length}, chords: ${doc.querySelectorAll(".podbor__chord").length}, links: ${doc.querySelectorAll("a[href]").map((a)=>a.attributes["href"]).where((s)=>s!=null && s.contains("/akkordi/") && RegExp(r"/[0-9]+/").hasMatch(s)).take(3)}');
-    }
     final sources = {
       ...artistNames,
       for (final artist in AmdmParser.parsePopularArtists(homeDoc))
@@ -61,19 +55,20 @@ Future<void> main() async {
         await _getDoc(client, '${AmdmParser.baseUrl}/akkordi/popular/');
     save('popular', AmdmParser.parseSongRows(popularDoc));
     for (final entry in sources.entries) {
-      if(artists.any((a)=>a.name==entry.value)) continue;
+      if (artists.any((a) => a.name == entry.value)) continue;
       final slug = entry.key;
       if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(slug)) continue;
       final url = artistUrl(slug);
       try {
         final doc = await _getDoc(client, url);
-        final canonical=doc.querySelector('link[rel="canonical"]')?.attributes['href'];
-        final parts=Uri.tryParse(canonical??'')?.pathSegments;
-        final key=parts!=null && parts.length>=2 && parts.first=='akkordi' ? parts[1] : slug;
+        final canonical =
+            doc.querySelector('link[rel="canonical"]')?.attributes['href'];
+        final parts = Uri.tryParse(canonical ?? '')?.pathSegments;
+        final key =
+            parts != null && parts.length >= 2 && parts.first == 'akkordi'
+                ? parts[1]
+                : slug;
         final songs = AmdmParser.artistSongs(doc, key, entry.value);
-        if(songs.length<3) {
-          stdout.writeln('Source $slug: $canonical ${doc.querySelector("title")?.text} ${doc.querySelectorAll("a[href]").map((a)=>a.attributes["href"]).where((s)=>s!=null && RegExp(r"/[0-9]+/").hasMatch(s)).take(2)}');
-        }
         stdout.writeln('$slug: ${songs.length} songs');
         if (songs.isEmpty) continue;
         save(url, songs);
@@ -93,7 +88,58 @@ Future<void> main() async {
           'Incomplete catalog: ${artists.length} artists, ${collections.length} collections, ${allSongs.length} songs');
     }
 
+    // Сохраняем только обозначения аккордов, без строк текста.
+    final featured = <String>{
+      ...bySourceLink['popular']!.take(24),
+      for (final item in collections) ...bySourceLink[item.link]!.take(2),
+    };
+    final titles = {
+      'лесник',
+      'кукла колдуна',
+      'выхода нет',
+      'батарейка',
+      'вечно молодой',
+      'земля в иллюминаторе',
+      'что такое осень',
+      'проклятый старый дом',
+      'районы-кварталы',
+      'пачка сигарет',
+      'группа крови',
+      'звезда по имени солнце',
+      'беспечный ангел',
+      'когда твоя девушка больна',
+      'smells like teen spirit',
+      'yesterday',
+      'creep',
+      'wonderwall',
+      'nothing else matters',
+      'shape of you',
+      'зелёные глаза',
+      'танцы',
+      'орбит без сахара'
+    };
+    for (final song in allSongs.values) {
+      if (titles.remove(song.title.toLowerCase())) featured.add(song.id);
+    }
+    final progressions = <String, List<String>>{};
+    for (final id in featured) {
+      final song = allSongs[id]!;
+      final uri = Uri.parse(song.link);
+      if (uri.scheme != 'https' ||
+          uri.host != 'amdm.ru' ||
+          !uri.path.startsWith('/akkordi/')) continue;
+      try {
+        final doc = await _getDoc(client, song.link);
+        final chords = AmdmParser.chordRows(doc);
+        if (chords.isNotEmpty) progressions[id] = chords;
+      } catch (e) {
+        stderr.writeln('No chords for $id: $e');
+      }
+    }
+    stdout.writeln(
+        'Check progressions: ${progressions.length} of ${featured.length}');
     final data = {
+      'progressions': progressions,
       'fetchedAt': DateTime.now().toUtc().toIso8601String(),
       'artists': artists
           .map((a) => {

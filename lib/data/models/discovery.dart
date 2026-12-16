@@ -2,7 +2,7 @@ import 'artist.dart';
 
 const artistNames = {
   'kino': 'Кино',
-  'viktor_coi': 'Кино', 'kino_viktor_coi': 'Кино',
+  'viktor_tsoy': 'Кино',
   'korol_i_shut': 'Король и Шут',
   'splin': 'Сплин',
   'ddt': 'ДДТ',
@@ -18,7 +18,7 @@ const artistNames = {
   'basta': 'Баста',
   'noize_mc': 'Noize MC',
   'nervy': 'Нервы',
-  'lube': 'Любэ',
+  'lubeh': 'Любэ',
   'vysotskiy_vladimir': 'Владимир Высоцкий',
   'maksim': 'МакSим',
   'the_beatles': 'The Beatles',

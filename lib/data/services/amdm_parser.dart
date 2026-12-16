@@ -186,6 +186,20 @@ class AmdmParser {
         .toList();
   }
 
+  static List<String> chordRows(Document doc) {
+    final rows = <String>[];
+    for (final line in parseSongLines(doc) ?? const <SongLine>[]) {
+      if (!line.isChordLine) continue;
+      final row = line.text
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where(_chordToken.hasMatch)
+          .join('  ');
+      if (row.isNotEmpty) rows.add(row);
+    }
+    return rows;
+  }
+
   static List<String> _htmlToLines(String innerHtml) {
     final withBreaks =
         innerHtml.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
