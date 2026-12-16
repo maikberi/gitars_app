@@ -24,67 +24,61 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 
 import 'package:gitars_app/data/models/song.dart';
+import 'package:gitars_app/data/models/discovery.dart';
+import 'package:gitars_app/data/models/artist.dart';
 import 'package:gitars_app/data/services/amdm_parser.dart';
-
-/// Сколько песен брать из каждого источника (исполнитель/подборка/топ).
-const _perSourceLimit = 16;
 
 Future<void> main() async {
   final client = http.Client();
   try {
     stdout.writeln('Fetching homepage…');
     final homeDoc = await _getDoc(client, AmdmParser.baseUrl);
-    final artists = AmdmParser.parsePopularArtists(homeDoc);
-    final collections = AmdmParser.parseThemeCollections(homeDoc);
-    stdout.writeln('  ${artists.length} artists, ${collections.length} collections');
-
+    final sources = {
+      ...artistNames,
+      for (final artist in AmdmParser.parsePopularArtists(homeDoc))
+        if (Uri.parse(artist.songsLink).pathSegments.length >= 2)
+          Uri.parse(artist.songsLink).pathSegments[1]: artist.name,
+      for (final slug in themes.keys) slug: themes[slug]!.$1,
+    };
+    final artists = <Artist>[];
+    final collections = <SongCollection>[];
     final allSongs = <String, SongSummary>{};
     final bySourceLink = <String, List<String>>{};
-
-    stdout.writeln('Fetching popular songs…');
-    final popularDoc = await _getDoc(client, '${AmdmParser.baseUrl}/akkordi/popular/');
-    final popularSongs =
-        AmdmParser.parseSongRows(popularDoc).take(_perSourceLimit * 2).toList();
-    bySourceLink['popular'] = [];
-    for (final s in popularSongs) {
-      allSongs[s.id] = s;
-      bySourceLink['popular']!.add(s.id);
-    }
-    stdout.writeln('  ${popularSongs.length} songs');
-
-    for (final artist in artists) {
-      stdout.writeln('Fetching songs for ${artist.name}…');
-      try {
-        final doc = await _getDoc(client, artist.songsLink);
-        final songs = AmdmParser.parseSongRows(doc).take(_perSourceLimit).toList();
-        bySourceLink[artist.songsLink] = [];
-        for (final s in songs) {
-          allSongs[s.id] = s;
-          bySourceLink[artist.songsLink]!.add(s.id);
-        }
-        stdout.writeln('  ${songs.length} songs');
-      } catch (e) {
-        stderr.writeln('  failed: $e');
+    void save(String key, List<SongSummary> songs) {
+      bySourceLink[key] = [for (final song in songs) song.id];
+      for (final song in songs) {
+        allSongs.putIfAbsent(song.id, () => song);
       }
     }
 
-    for (final collection in collections) {
-      stdout.writeln('Fetching songs for ${collection.title}…');
+    final popularDoc =
+        await _getDoc(client, '${AmdmParser.baseUrl}/akkordi/popular/');
+    save('popular', AmdmParser.parseSongRows(popularDoc));
+    for (final entry in sources.entries) {
+      final slug = entry.key;
+      if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(slug)) continue;
+      final url = artistUrl(slug);
       try {
-        final doc = await _getDoc(client, collection.link);
-        final songs = AmdmParser.parseSongRows(doc).take(_perSourceLimit).toList();
-        bySourceLink[collection.link] = [];
-        for (final s in songs) {
-          allSongs[s.id] = s;
-          bySourceLink[collection.link]!.add(s.id);
+        final doc = await _getDoc(client, url);
+        final songs = AmdmParser.artistSongs(doc, slug, entry.value);
+        stdout.writeln('$slug: ${songs.length} songs');
+        if (songs.isEmpty) continue;
+        save(url, songs);
+        if (themes.containsKey(slug)) {
+          collections
+              .add(themeCollections.firstWhere((item) => item.link == url));
+        } else {
+          artists.add(Artist(name: entry.value, songsLink: url));
         }
-        stdout.writeln('  ${songs.length} songs');
       } catch (e) {
-        stderr.writeln('  failed: $e');
+        stderr.writeln('failed: $e');
       }
     }
-
-    stdout.writeln('Total unique songs: ${allSongs.length}');
+    // Не заменять рабочий каталог пустой выдачей при изменении вёрстки.
+    if (artists.isEmpty || collections.isEmpty || allSongs.length < 100) {
+      throw StateError(
+          'Incomplete catalog: ${artists.length} artists, ${collections.length} collections, ${allSongs.length} songs');
+    }
 
     final data = {
       'fetchedAt': DateTime.now().toUtc().toIso8601String(),
@@ -99,7 +93,7 @@ Future<void> main() async {
           .map((c) => {
                 'title': c.title,
                 'link': c.link,
-                'imageUrl': c.imageUrl,
+                'imageUrl': null,
               })
           .toList(),
       'songs': allSongs.values.map((s) => s.toJson()).toList(),
@@ -115,19 +109,17 @@ Future<void> main() async {
       'Wrote ${file.path} ($sizeKb KB): ${artists.length} artists, '
       '${collections.length} collections, ${allSongs.length} songs',
     );
-
-    if (artists.isEmpty || collections.isEmpty || allSongs.isEmpty) {
-      stderr.writeln('Warning: one of the sections came back empty — check amdm.ru markup.');
-    }
   } finally {
     client.close();
   }
 }
 
 Future<Document> _getDoc(http.Client client, String url) async {
-  final response = await client.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
+  final response =
+      await client.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
   if (response.statusCode != 200) {
     throw Exception('HTTP ${response.statusCode} for $url');
   }
-  return html_parser.parse(response.body);
+  return html_parser
+      .parse(utf8.decode(response.bodyBytes, allowMalformed: true));
 }

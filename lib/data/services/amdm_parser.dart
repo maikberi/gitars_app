@@ -28,7 +28,8 @@ class AmdmParser {
       final href = links.first.attributes['href'];
       if (href == null || name.isEmpty) continue;
 
-      final imageSrc = cell.parent?.querySelector('td.photo img')?.attributes['src'];
+      final imageSrc =
+          cell.parent?.querySelector('td.photo img')?.attributes['src'];
       final imageUrl = _resolve(imageSrc);
 
       result.add(Artist(name: name, songsLink: href, imageUrl: imageUrl));
@@ -48,7 +49,8 @@ class AmdmParser {
       final imageSrc = item.querySelector('img')?.attributes['src'];
       final imageUrl = _resolve(imageSrc);
 
-      result.add(SongCollection(title: title, link: href, imageUrl: imageUrl));
+      result.add(SongCollection(
+          title: title, link: _resolve(href)!, imageUrl: imageUrl));
     }
     return result;
   }
@@ -69,6 +71,32 @@ class AmdmParser {
   /// содержит две ссылки `a.artist` — исполнитель и песня; на странице
   /// конкретного исполнителя каждая песня — это просто `<a class="g-link">`
   /// без имени исполнителя в строке (оно и так известно по контексту).
+  /// На страницах исполнителей оформление строк меняется, путь песни
+  /// остаётся /akkordi/исполнитель/числовой-id/название/.
+  static List<SongSummary> artistSongs(
+      Document doc, String slug, String artist) {
+    final songs = <String, SongSummary>{};
+    for (final a in doc.querySelectorAll('a[href]')) {
+      final uri = Uri.tryParse(baseUrl)
+          ?.resolveUri(Uri.tryParse(a.attributes['href']!) ?? Uri());
+      if (uri == null || !{'amdm.ru', 'www.amdm.ru'}.contains(uri.host))
+        continue;
+      final parts = uri.pathSegments;
+      if (parts.length < 4 ||
+          parts[0] != 'akkordi' ||
+          parts[1] != slug ||
+          int.tryParse(parts[2]) == null ||
+          parts[3].isEmpty) continue;
+      final title = a.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+      if (title.isEmpty) continue;
+      songs.putIfAbsent(
+          parts[2],
+          () => SongSummary.fromLink(
+              title: title, artist: artist, link: baseUrl + uri.path));
+    }
+    return songs.values.toList();
+  }
+
   static List<SongSummary> parseSongRows(Document doc) {
     final byCell = _parseArtistSongCells(doc);
     if (byCell.isNotEmpty) return byCell;
@@ -95,12 +123,13 @@ class AmdmParser {
       final href = songLink.attributes['href'];
       if (href == null || artist.isEmpty || title.isEmpty) return null;
 
-      final imageSrc = cell.parent?.querySelector('td.photo img')?.attributes['src'];
+      final imageSrc =
+          cell.parent?.querySelector('td.photo img')?.attributes['src'];
 
       return SongSummary.fromLink(
         title: title,
         artist: artist,
-        link: href,
+        link: _resolve(href)!,
         imageUrl: _resolve(imageSrc),
       );
     } catch (_) {
@@ -118,7 +147,8 @@ class AmdmParser {
         final title = link.text.trim();
         final href = link.attributes['href'];
         if (href == null || title.isEmpty) continue;
-        result.add(SongSummary.fromLink(title: title, artist: artist, link: href));
+        result.add(SongSummary.fromLink(
+            title: title, artist: artist, link: _resolve(href)!));
       }
     }
     return result;
@@ -151,12 +181,14 @@ class AmdmParser {
 
     final rawLines = _htmlToLines(container.innerHtml);
     return rawLines
-        .map((text) => SongLine(text: text, isChordLine: _looksLikeChordLine(text)))
+        .map((text) =>
+            SongLine(text: text, isChordLine: _looksLikeChordLine(text)))
         .toList();
   }
 
   static List<String> _htmlToLines(String innerHtml) {
-    final withBreaks = innerHtml.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
+    final withBreaks =
+        innerHtml.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
     // Соседние теги без текста между ними (например закрывающийся блок
     // раздела и сразу открывающийся блок аккордов) иначе слипаются в одно
     // слово после снятия тегов.
