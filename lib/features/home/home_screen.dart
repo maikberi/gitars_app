@@ -253,7 +253,7 @@ class _HomeScreenState extends State<HomeScreen> {
               )),
         ),
         SizedBox(
-          height: 136,
+          height: 148,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -267,6 +267,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ]);
 
   Widget _body(HomeSnapshot data) {
+    final themeLinks = data.collections.map((item) => item.link).toSet();
+    final artists = data.artists
+        .where((artist) => !themeLinks.contains(artist.songsLink))
+        .toList();
     final quick = [
       _quick(
           'Избранное',
@@ -322,7 +326,7 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisExtent: 55,
               children: quick)),
       const SizedBox(height: 22),
-      if (data.artists.isNotEmpty) _artists(data.artists),
+      if (artists.isNotEmpty) _artists(artists),
       if (data.collections.isNotEmpty) _themes(data.collections),
       if (data.songs.isNotEmpty) _songPreview('Популярные песни', data.songs),
       if (data.latest.isNotEmpty) _songPreview('Новинки', data.latest),
