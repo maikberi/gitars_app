@@ -22,9 +22,9 @@ void main() {
     expect(find.byIcon(Icons.home_rounded), findsOneWidget);
   });
 
-  testWidgets('Home theme carousel opens the full list and preserves its page',
+  testWidgets('Home shows eight square themes in a stationary two-column grid',
       (tester) async {
-    await tester.binding.setSurfaceSize(const Size(360, 780));
+    await tester.binding.setSurfaceSize(const Size(360, 1050));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final repository = _ThemeRepository();
     addTearDown(repository.dispose);
@@ -35,29 +35,20 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    final carousel = find.byType(PageView);
-    final first =
-        find.byKey(const ValueKey('https://amdm.ru/akkordi/theme_1/'));
-    final second =
-        find.byKey(const ValueKey('https://amdm.ru/akkordi/theme_2/'));
-    final third =
-        find.byKey(const ValueKey('https://amdm.ru/akkordi/theme_3/'));
+    expect(find.byType(PageView), findsNothing);
+    final grid = tester.widget<GridView>(find.byType(GridView).last);
+    expect(grid.physics, isA<NeverScrollableScrollPhysics>());
+    expect(grid.childrenDelegate.estimatedChildCount, 8);
+    final first = find.widgetWithText(InkWell, 'Тема 1');
+    final second = find.widgetWithText(InkWell, 'Тема 2');
+    final third = find.widgetWithText(InkWell, 'Тема 3');
     final firstSize = tester.getSize(first);
     expect(firstSize.width, closeTo(firstSize.height, .01));
     expect(tester.getTopLeft(second).dy, tester.getTopLeft(first).dy);
     expect(
         tester.getTopLeft(third).dy, greaterThan(tester.getTopLeft(first).dy));
-    final controller = tester.widget<PageView>(carousel).controller!;
-    expect(controller.viewportFraction, lessThan(.85));
-    expect(controller.page, 0);
-    await tester.drag(carousel, const Offset(-290, 0));
-    await tester.pumpAndSettle();
-    expect(controller.page, 1);
-    expect(
-        find.byWidgetPredicate((widget) =>
-            widget is Semantics &&
-            widget.properties.label == 'Тематические подборки, 2 из 2'),
-        findsOneWidget);
+    expect(find.text('Тема 8'), findsOneWidget);
+    expect(find.text('Тема 9'), findsNothing);
 
     await tester.tap(find.widgetWithText(TextButton, 'Все'));
     await tester.pumpAndSettle();
@@ -65,7 +56,7 @@ void main() {
     expect(find.text('Тема 9'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(controller.page, 1);
+    expect(find.text('Тема 9'), findsNothing);
   });
 }
 
