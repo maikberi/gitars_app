@@ -55,12 +55,19 @@ Future<void> main() async {
         await _getDoc(client, '${AmdmParser.baseUrl}/akkordi/popular/');
     save('popular', AmdmParser.parseSongRows(popularDoc));
     for (final entry in sources.entries) {
+      if(artists.any((a)=>a.name==entry.value)) continue;
       final slug = entry.key;
       if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(slug)) continue;
       final url = artistUrl(slug);
       try {
         final doc = await _getDoc(client, url);
-        final songs = AmdmParser.artistSongs(doc, slug, entry.value);
+        final canonical=doc.querySelector('link[rel="canonical"]')?.attributes['href'];
+        final parts=Uri.tryParse(canonical??'')?.pathSegments;
+        final key=parts!=null && parts.length>=2 && parts.first=='akkordi' ? parts[1] : slug;
+        final songs = AmdmParser.artistSongs(doc, key, entry.value);
+        if(songs.length<3) {
+          stdout.writeln('Source $slug: $canonical ${doc.querySelector("title")?.text} ${doc.querySelectorAll("a[href]").map((a)=>a.attributes["href"]).where((s)=>s!=null && RegExp(r"/[0-9]+/").hasMatch(s)).take(2)}');
+        }
         stdout.writeln('$slug: ${songs.length} songs');
         if (songs.isEmpty) continue;
         save(url, songs);
