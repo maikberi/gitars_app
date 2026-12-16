@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../data/models/chord.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/cors_proxy.dart';
 import '../../core/widgets/chord_card.dart';
@@ -199,19 +200,18 @@ class _ChordResults extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = SongsRepository.chordNames
-        .where((c) => c.toLowerCase().contains(query.toLowerCase()))
+    final filtered = ChordShape.names
+        .where((c) => c.toLowerCase().contains(ChordShape.normalize(query).toLowerCase()))
         .toList();
     if (filtered.isEmpty) {
       return const EmptyView(message: 'Аккорд не найден');
     }
     return GridView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 175,
         mainAxisSpacing: 14,
         crossAxisSpacing: 14,
-        childAspectRatio: 0.85,
+        childAspectRatio: 0.80,
       ),
       itemCount: filtered.length,
       itemBuilder: (context, index) => ChordCard(name: filtered[index]),

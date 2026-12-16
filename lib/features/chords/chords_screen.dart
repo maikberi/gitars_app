@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../data/models/chord.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/chord_card.dart';
 import '../../core/widgets/search_field.dart';
 import '../../core/widgets/state_views.dart';
-import '../../data/repositories/songs_repository.dart';
 
 class ChordsScreen extends StatefulWidget {
   const ChordsScreen({super.key});
@@ -15,6 +15,7 @@ class ChordsScreen extends StatefulWidget {
 
 class _ChordsScreenState extends State<ChordsScreen> {
   final _searchController = TextEditingController();
+  String? _type;
   String _query = '';
 
   @override
@@ -25,8 +26,13 @@ class _ChordsScreenState extends State<ChordsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = SongsRepository.chordNames
-        .where((c) => c.toLowerCase().contains(_query.toLowerCase()))
+    final filtered = ChordShape.names
+        .where((name) =>
+            _type == null ||
+            name.replaceFirst(RegExp(r'^[A-G]#?'), '') == _type)
+        .where((c) => c
+            .toLowerCase()
+            .contains(ChordShape.normalize(_query).toLowerCase()))
         .toList();
 
     return SafeArea(
@@ -52,20 +58,45 @@ class _ChordsScreenState extends State<ChordsScreen> {
               onChanged: (value) => setState(() => _query = value),
             ),
           ),
-          const SizedBox(height: 16),
+          SizedBox(
+              height: 58,
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final type in [null, ...ChordShape.types])
+                    Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: ChoiceChip(
+                          label: Text(type == null
+                              ? 'Все'
+                              : type.isEmpty
+                                  ? 'Мажор'
+                                  : type == 'm'
+                                      ? 'Минор'
+                                      : type),
+                          selected: _type == type,
+                          showCheckmark: false,
+                          onSelected: (v) =>
+                              setState(() => _type = v ? type : null),
+                        )),
+                ],
+              )),
           Expanded(
             child: filtered.isEmpty
                 ? const EmptyView(message: 'Аккорд не найден')
                 : GridView.builder(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 175,
                       mainAxisSpacing: 14,
                       crossAxisSpacing: 14,
-                      childAspectRatio: 0.85,
+                      childAspectRatio: 0.80,
                     ),
                     itemCount: filtered.length,
-                    itemBuilder: (context, index) => ChordCard(name: filtered[index]),
+                    itemBuilder: (context, index) =>
+                        ChordCard(name: filtered[index]),
                   ),
           ),
         ],

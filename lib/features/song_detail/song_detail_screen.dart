@@ -1,3 +1,4 @@
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -107,18 +108,31 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
             return const LoadingView(height: 500);
           }
           if (snapshot.hasError) {
-            return ErrorView(
-              height: 500,
+            final uri = Uri.tryParse(widget.song.link);
+            return Center(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ErrorView(
+              height: 180,
               message: 'Не удалось загрузить песню.\n${snapshot.error}',
               onRetry: _reload,
-            );
+            ),
+            if (uri != null && uri.scheme == 'https' && (uri.host == 'amdm.ru' || uri.host == 'www.amdm.ru'))
+              OutlinedButton.icon(icon: const Icon(Icons.open_in_new), label: const Text('Открыть на AmDm'),
+                onPressed: () async {
+                  try {
+                    if (await launchUrl(uri)) return;
+                  } catch (_) {
+                    // Браузер может запретить новое окно.
+                  }
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Не удалось открыть ссылку')));
+                }),
+            ])));
           }
           final details = snapshot.data!;
           return Column(
             children: [
               if (details.chordsUsed.isNotEmpty)
                 SizedBox(
-                  height: 96,
+                  height: 144,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -129,7 +143,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                         details.chordsUsed[index],
                         _semitones,
                       );
-                      return SizedBox(width: 72, child: ChordCard(name: chord));
+                      return SizedBox(width: 104, child: ChordCard(name: chord));
                     },
                   ),
                 ),

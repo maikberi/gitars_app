@@ -146,8 +146,8 @@ class AmdmParser {
   /// Разрывы строк там настоящие (`\n`), поэтому после снятия тегов текст
   /// остаётся построчным.
   static List<SongLine>? parseSongLines(Document doc) {
-    final container = doc.querySelector('pre.podbor__text');
-    if (container == null) return null;
+    final container = doc.querySelector('.podbor__text');
+    if (container == null || container.text.trim().isEmpty) return null;
 
     final rawLines = _htmlToLines(container.innerHtml);
     return rawLines

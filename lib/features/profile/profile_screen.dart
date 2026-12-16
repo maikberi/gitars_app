@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/models/chord.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/services/favorites_store.dart';
 import '../premium/premium_screen.dart';
@@ -47,7 +48,7 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(width: 12),
               const _StatTile(label: 'Подборки', value: '${6}'),
               const SizedBox(width: 12),
-              const _StatTile(label: 'Аккорды', value: '20'),
+              _StatTile(label: 'Аккорды', value: '${ChordShape.names.length}'),
             ],
           ),
           const SizedBox(height: 24),

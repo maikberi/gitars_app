@@ -14,6 +14,7 @@ dependencies:
   cupertino_icons: ^1.0.6
   html: ^0.15.4
   http: ^1.2.1
+  url_launcher: ^6.3.0
   shared_preferences: ^2.2.2
   provider: ^6.1.2
   record: ^5.1.0
@@ -30,3 +31,10 @@ flutter:
     - lib/images/
 
   uses-material-design: true
+
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: fonts/Roboto-Regular.ttf
+        - asset: fonts/Roboto-Bold.ttf
+          weight: 700

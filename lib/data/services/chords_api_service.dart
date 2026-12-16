@@ -24,8 +24,9 @@ class ChordsApiException implements Exception {
 /// берутся с открытых страниц источника и превращаются в типизированные
 /// модели через [AmdmParser]. Здесь — только сетевая часть: получить HTML.
 class ChordsApiService {
-  ChordsApiService({http.Client? client}) : _client = client ?? http.Client();
+  ChordsApiService({http.Client? client, this.useProxies = kIsWeb}) : _client = client ?? http.Client();
 
+  final bool useProxies;
   final http.Client _client;
   static const _baseUrl = AmdmParser.baseUrl;
   static const _nativeTimeout = Duration(seconds: 12);
@@ -59,7 +60,7 @@ class ChordsApiService {
       'https://thingproxy.freeboard.io/fetch/$url';
 
   Future<Document> _getDocument(Uri uri) async {
-    if (!kIsWeb) {
+    if (!useProxies) {
       final response = await _requestOrThrow(uri, _nativeTimeout);
       return html_parser.parse(response.body);
     }
@@ -68,7 +69,7 @@ class ChordsApiService {
 
   /// Стучится сразу во все прокси и возвращает результат первого, кто
   /// ответил успешно; падает только если провалились все.
-  Future<Document> _raceProxies(Uri uri) {
+  Future<Document> _raceProxies(Uri uri, {bool song = false}) {
     final completer = Completer<Document>();
     var remaining = _corsProxies.length;
     Object lastError = ChordsApiException('Не удалось подключиться к серверу');
@@ -77,7 +78,11 @@ class ChordsApiService {
       final proxied = Uri.parse(proxy(uri.toString()));
       _requestOrThrow(proxied, _proxyTimeout).then((response) {
         if (completer.isCompleted) return;
-        completer.complete(html_parser.parse(response.body));
+        final doc = html_parser.parse(response.body);
+        if (song && AmdmParser.parseSongLines(doc) == null) {
+          throw ChordsApiException('Источник не вернул текст песни');
+        }
+        completer.complete(doc);
       }).catchError((Object e) {
         lastError = e;
         remaining--;
@@ -138,7 +143,8 @@ class ChordsApiService {
 
   /// Полный текст с аккордами для конкретной песни.
   Future<SongDetails> fetchSongDetails(SongSummary song) async {
-    final doc = await _getDocument(Uri.parse(song.link));
+    final uri = Uri.parse(song.link);
+    final doc = useProxies ? await _raceProxies(uri, song: true) : await _getDocument(uri);
     final lines = AmdmParser.parseSongLines(doc);
     if (lines == null) {
       throw ChordsApiException('Текст песни не найден');

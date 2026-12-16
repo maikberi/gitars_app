@@ -49,22 +49,10 @@ class SongsRepository {
 
   Future<_WebCatalog?>? _catalogFuture;
 
-  /// Названия базовых аккордов для раздела «Аккорды». На amdm.ru нет
-  /// страницы-каталога «вот эти N базовых аккордов», только генератор
-  /// произвольного аккорда — поэтому сам список имён статичный, а вот
-  /// картинки грифов под каждое имя подтягиваются с сайта (см.
-  /// [chordDiagramUrl]).
-  static const List<String> chordNames = [
-    'A', 'A7', 'Am', 'B', 'B7', 'Bm',
-    'C', 'C7', 'Cm', 'D', 'D7', 'Dm',
-    'E', 'E7', 'Em', 'F', 'F7', 'Fm',
-    'G', 'Gm',
-  ];
-
   /// URL SVG-диаграммы аккорда на amdm.ru. Судя по реальным ссылкам с их
   /// страницы песни, `#` в имени аккорда заменяется на `w`
   /// (например `C#m7` → `Cwm7_0.svg`); для обычных аккордов без диезов
-  /// (как в [chordNames]) имя используется как есть.
+  /// для редких аккордов вне локального справочника.
   static String chordDiagramUrl(String chordName) {
     final slug = chordName.replaceAll('#', 'w');
     return 'https://amdm.ru/cs/images/chords/svg/${slug}_0.svg';
@@ -196,8 +184,15 @@ class SongsRepository {
   /// Текст и аккорды конкретной песни всегда запрашиваются вживую — в
   /// статический каталог они намеренно не попадают (см. комментарий в
   /// tool/build_catalog.dart).
-  Future<SongDetails> fetchSongDetails(SongSummary song) {
-    return _api.fetchSongDetails(song);
+  final _recent = <String, SongDetails>{};
+
+  Future<SongDetails> fetchSongDetails(SongSummary song) async {
+    final cached = _recent[song.link];
+    if (cached != null) return cached;
+    final details = await _api.fetchSongDetails(song);
+    _recent[song.link] = details;
+    if (_recent.length > 50) _recent.remove(_recent.keys.first);
+    return details;
   }
 
   void dispose() {
