@@ -61,7 +61,6 @@ Future<void> main() async {
       final url = artistUrl(slug);
       try {
         final doc = await _getDoc(client, url);
-        if (["korol_i_shut","ddt","bi_2","splin","nirvana"].contains(slug)){print("META $slug: ${doc.querySelectorAll('meta[property="og:image"],img').map((a)=>a.attributes['content']??a.attributes['src']).take(6)}");}
         final canonical =
             doc.querySelector('link[rel="canonical"]')?.attributes['href'];
         final parts = Uri.tryParse(canonical ?? '')?.pathSegments;
@@ -77,7 +76,9 @@ Future<void> main() async {
           collections
               .add(themeCollections.firstWhere((item) => item.link == url));
         } else {
-          artists.add(Artist(name: entry.value, songsLink: url));
+          final photo = await _artistPhoto(client, doc, slug);
+          artists
+              .add(Artist(name: entry.value, songsLink: url, imageUrl: photo));
         }
       } catch (e) {
         stderr.writeln('failed: $e');
@@ -94,8 +95,51 @@ Future<void> main() async {
       ...bySourceLink['popular']!.take(24),
       for (final item in collections) ...bySourceLink[item.link]!.take(2),
     };
-    final titles = {
+    final titles = <String>[
       'лесник',
+      'прыгну со скалы',
+      'дурак и молния',
+      'танец злобного гения',
+      'воспоминания о былой любви',
+      'камнем по голове',
+      'ели мясо мужики',
+      'хочу перемен',
+      'мое сердце',
+      'моё сердце',
+      'полковнику никто не пишет',
+      'вечная любовь',
+      'любовь как случайная смерть',
+      'звезда рок-н-ролла',
+      'потерянный рай',
+      'я свободен',
+      'осколок льда',
+      'трасса е-95',
+      'романс',
+      'фантом',
+      'туман',
+      'лирика',
+      'демобилизация',
+      '30 лет',
+      'без бою',
+      'знаешь ли ты',
+      'дай мне руку',
+      'кофе мой друг',
+      'плакала береза',
+      'батареи',
+      'вечно молодой',
+      'зеленоглазое такси',
+      'беспечный ангел',
+      'зачем топтать мою любовь',
+      'прости меня моя любовь',
+      'хочешь',
+      'исчезли солнечные дни',
+      'let it be',
+      'hey jude',
+      'come as you are',
+      'yesterday',
+      'hotel california',
+      'photograph',
+      'perfect',
       'кукла колдуна',
       'выхода нет',
       'батарейка',
@@ -118,10 +162,11 @@ Future<void> main() async {
       'зелёные глаза',
       'танцы',
       'орбит без сахара'
-    };
+    ].toSet();
     for (final song in allSongs.values) {
       if (titles.remove(song.title.toLowerCase())) featured.add(song.id);
     }
+    final anchors = <String, Map<String, String>>{};
     final progressions = <String, List<String>>{};
     for (final id in featured) {
       final song = allSongs[id]!;
@@ -134,14 +179,23 @@ Future<void> main() async {
       try {
         final doc = await _getDoc(client, song.link);
         final chords = AmdmParser.chordRows(doc);
-        if (chords.isNotEmpty) progressions[id] = chords;
+        if (chords.isNotEmpty) {
+          progressions[id] = chords;
+          anchors[id] = AmdmParser.chordAnchors(doc);
+          if (id.contains('/kukla_kolduna/') ||
+              id.contains('/prygnu_so_skaly/') ||
+              id.contains('/lesnik/'))
+            stdout.writeln('MATCH $id: ${anchors[id]!.length}');
+        }
       } catch (e) {
         stderr.writeln('No chords for $id: $e');
       }
     }
     stdout.writeln(
         'Check progressions: ${progressions.length} of ${featured.length}');
+    stdout.writeln('IMAGES ${artists.where((a) => a.imageUrl != null).length}');
     final data = {
+      'anchors': anchors,
       'progressions': progressions,
       'fetchedAt': DateTime.now().toUtc().toIso8601String(),
       'artists': artists
@@ -184,4 +238,35 @@ Future<Document> _getDoc(http.Client client, String url) async {
   }
   return html_parser
       .parse(utf8.decode(response.bodyBytes, allowMalformed: true));
+}
+
+Future<String?> _artistPhoto(
+    http.Client client, Document doc, String slug) async {
+  try {
+    final path = doc
+            .querySelector('meta[property="og:image"]')
+            ?.attributes['content'] ??
+        doc.querySelector('img[src*="/cs/images/artist/"]')?.attributes['src'];
+    if (path == null) return null;
+    final uri = Uri.parse(AmdmParser.baseUrl).resolve(path);
+    if (uri.host != 'amdm.ru' ||
+        uri.scheme != 'https' ||
+        !uri.path.startsWith('/cs/images/artist/')) return null;
+    final response = await client.get(uri).timeout(const Duration(seconds: 6));
+    final bytes = response.bodyBytes;
+    if (response.statusCode != 200 ||
+        bytes.length < 3 ||
+        bytes.length > 1500000 ||
+        bytes[0] != 255 ||
+        bytes[1] != 216 ||
+        bytes[2] != 255) return null;
+    final local = 'data/artists/$slug.jpg';
+    final file = File('web/$local');
+    await file.create(recursive: true);
+    await file.writeAsBytes(bytes);
+    return local;
+  } catch (e) {
+    stderr.writeln('No photo for $slug: $e');
+    return null;
+  }
 }

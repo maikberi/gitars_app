@@ -2,6 +2,7 @@ import 'package:html/dom.dart';
 
 import '../models/artist.dart';
 import '../models/song.dart';
+import 'lyrics_service.dart';
 
 /// Чистый Dart-парсинг разметки amdm.ru — без Flutter-зависимостей.
 ///
@@ -201,6 +202,29 @@ class AmdmParser {
       if (row.isNotEmpty) rows.add(row);
     }
     return rows;
+  }
+
+  /// Не переносим аккорды, если одна строка поётся по-разному.
+  static Map<String, String> chordAnchors(Document doc) {
+    final result = <String, String>{};
+    final ambiguous = <String>{};
+    final lines = parseSongLines(doc) ?? const <SongLine>[];
+    for (var i = 1; i < lines.length; i++) {
+      final row = lines[i - 1];
+      if (!row.isChordLine || lines[i].isChordLine) continue;
+      final key = lineKey(lines[i].text);
+      if (key.isEmpty) continue;
+      final chords = row.text
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where(_chordToken.hasMatch)
+          .join('  ');
+      if (chords.isEmpty) continue;
+      if (result[key] != null && result[key] != chords) ambiguous.add(key);
+      result[key] = chords;
+    }
+    result.removeWhere((key, _) => ambiguous.contains(key));
+    return result;
   }
 
   static List<String> _htmlToLines(String innerHtml) {
