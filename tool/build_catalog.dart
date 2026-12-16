@@ -48,7 +48,9 @@ Future<void> main() async {
         .trim();
     for (final link in popularDoc.querySelectorAll('a[href]')) {
       final uri = popularUri.resolve(link.attributes['href']!);
-      if (uri.origin != popularUri.origin) continue;
+      if (uri.scheme != popularUri.scheme || uri.origin != popularUri.origin) {
+        continue;
+      }
       for (final period in PopularPeriod.values) {
         if (normalizeLabel(link.text) == normalizeLabel(period.label)) {
           popularPages[period] = uri;
