@@ -158,22 +158,57 @@ class _HomeScreenState extends State<HomeScreen> {
         child: SongTile(song: song, onTap: () => _openSong(song)),
       );
 
-  Widget _songPreview(String title, List<SongSummary> songs) => Column(
+  Widget _songPreview(String title, List<SongSummary> songs,
+          {Widget? fullList}) =>
+      Column(
         children: [
           SectionHeader(
             title: title,
             actionLabel: 'Все',
             onAction: () => _openSection(
                 title,
-                ListView.builder(
-                  itemCount: songs.length,
-                  itemBuilder: (_, index) => _songTile(songs[index]),
-                )),
+                fullList ??
+                    ListView.builder(
+                      itemCount: songs.length,
+                      itemBuilder: (_, index) => _songTile(songs[index]),
+                    )),
           ),
           for (final song in songs.take(4)) _songTile(song),
           const SizedBox(height: 22),
         ],
       );
+
+  Widget _popularList(Map<PopularPeriod, List<SongSummary>> rankings) {
+    var selected = PopularPeriod.allTime;
+    return StatefulBuilder(builder: (context, setPeriod) {
+      final songs = rankings[selected] ?? const <SongSummary>[];
+      return Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final period in PopularPeriod.values)
+                ChoiceChip(
+                  label: Text(period.label),
+                  selected: selected == period,
+                  showCheckmark: false,
+                  onSelected: (_) => setPeriod(() => selected = period),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            key: ValueKey(selected),
+            itemCount: songs.length,
+            itemBuilder: (_, index) => _songTile(songs[index]),
+          ),
+        ),
+      ]);
+    });
+  }
 
   Widget _themeCard(SongCollection item) => Material(
         color: const Color(0xff282828),
@@ -367,7 +402,14 @@ class _HomeScreenState extends State<HomeScreen> {
       const SizedBox(height: 22),
       if (artists.isNotEmpty) _artists(artists),
       if (data.collections.isNotEmpty) _themes(data.collections),
-      if (data.songs.isNotEmpty) _songPreview('Популярные песни', data.songs),
+      if (data.songs.isNotEmpty)
+        _songPreview(
+          'Популярные песни',
+          data.songs,
+          fullList: data.popularByPeriod.isEmpty
+              ? null
+              : _popularList(data.popularByPeriod),
+        ),
       if (data.latest.isNotEmpty) _songPreview('Новинки', data.latest),
     ]);
   }

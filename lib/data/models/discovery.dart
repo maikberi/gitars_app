@@ -1,5 +1,17 @@
 import 'artist.dart';
 
+enum PopularPeriod {
+  today('Сегодня'),
+  week('За 7 дней'),
+  month('За 30 дней'),
+  allTime('Всё время');
+
+  const PopularPeriod(this.label);
+  final String label;
+
+  String get catalogKey => 'popular/$name';
+}
+
 const artistNames = {
   'kino': 'Кино',
   'viktor_tsoy': 'Кино',

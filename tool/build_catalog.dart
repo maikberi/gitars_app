@@ -36,7 +36,39 @@ Future<void> main() async {
     final ranked = AmdmParser.directory(await page('/chords/'));
     final thematic = AmdmParser.directory(await page('/akkordi/tematika/'));
     final latest = AmdmParser.feed(await page('/akkordi/'));
-    final popular = AmdmParser.feed(await page('/akkordi/popular/'));
+    const popularPath = '/akkordi/popular/';
+    final popularDoc = await page(popularPath);
+    final popular = AmdmParser.feed(popularDoc);
+    final popularUri = Uri.parse(AmdmParser.baseUrl + popularPath);
+    final popularPages = <PopularPeriod, Uri>{PopularPeriod.today: popularUri};
+    String normalizeLabel(String text) => text
+        .toLowerCase()
+        .replaceAll('ё', 'е')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    for (final link in popularDoc.querySelectorAll('a[href]')) {
+      final uri = popularUri.resolve(link.attributes['href']!);
+      if (uri.origin != popularUri.origin) continue;
+      for (final period in PopularPeriod.values) {
+        if (normalizeLabel(link.text) == normalizeLabel(period.label)) {
+          popularPages[period] = uri;
+        }
+      }
+    }
+    final rankings = <PopularPeriod, List<SongSummary>>{};
+    for (final period in PopularPeriod.values) {
+      final uri = popularPages[period];
+      if (uri == null) {
+        throw StateError(
+            'Missing popularity period ${period.name}: ${popularDoc.querySelectorAll('a[href]').where((link) => link.text.contains('дней') || link.text.contains('время')).map((link) => '${link.text.trim()}=${link.attributes['href']}').toList()}');
+      }
+      final songs = uri == popularUri
+          ? popular
+          : AmdmParser.feed(await _getDoc(client, uri.toString()));
+      if (songs.isEmpty) throw StateError('Empty popularity ranking: $uri');
+      rankings[period] = songs;
+      stdout.writeln('POPULAR ${period.name} $uri ${songs.length}');
+    }
     stdout.writeln(
         'FEED latest=${latest.length} popular=${popular.length} themes=${thematic.length} artists=${ranked.length}');
     if ([ranked, thematic, latest, popular].any((items) => items.isEmpty)) {
@@ -68,7 +100,10 @@ Future<void> main() async {
     }
 
     save('latest', latest);
-    save('popular', popular);
+    save('popular', rankings[PopularPeriod.allTime]!);
+    for (final entry in rankings.entries) {
+      save(entry.key.catalogKey, entry.value);
+    }
     final cache = File('.song-cache/parts.json');
     final stored = await cache.exists()
         ? jsonDecode(await cache.readAsString()) as Map<String, dynamic>
@@ -105,7 +140,10 @@ Future<void> main() async {
         stderr.writeln('failed: $e');
       }
     }
-    for (final song in [...latest, ...popular]) {
+    for (final song in [
+      ...latest,
+      ...rankings.values.expand((songs) => songs)
+    ]) {
       final slug = Uri.parse(song.link).pathSegments[1];
       if (photos.containsKey(slug) ||
           song.imageUrl == null ||
@@ -132,7 +170,8 @@ Future<void> main() async {
 
     // Сохраняем только обозначения аккордов, без строк текста.
     final featured = <String>{
-      ...bySourceLink['popular']!,
+      for (final songs in rankings.values)
+        ...songs.take(18).map((song) => song.id),
       ...bySourceLink['latest']!,
       for (final item in collections) ...bySourceLink[item.link]!.take(2),
     };

@@ -19,8 +19,10 @@ class HomeSnapshot {
     required this.collections,
     required this.songs,
     this.latest = const [],
+    this.popularByPeriod = const {},
   });
 
+  final Map<PopularPeriod, List<SongSummary>> popularByPeriod;
   final List<SongSummary> latest;
   final List<Artist> artists;
   final List<SongCollection> collections;
@@ -184,6 +186,11 @@ class SongsRepository {
         collections: catalog.collections,
         songs: catalog.section('popular'),
         latest: catalog.section('latest'),
+        popularByPeriod: {
+          for (final period in PopularPeriod.values)
+            if (catalog.bySourceLink.containsKey(period.catalogKey))
+              period: catalog.section(period.catalogKey),
+        },
       );
     }
 
