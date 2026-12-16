@@ -15,6 +15,53 @@ class AmdmParser {
 
   static const baseUrl = 'https://amdm.ru';
 
+  /// Ссылки боковых блоков могут выглядеть так же, как основной список.
+  static List<Artist> directory(Document doc) {
+    final entries = <String, Artist>{};
+    for (final row in doc.querySelectorAll('table.items tr')) {
+      for (final a in row.querySelectorAll('a[href]')) {
+        final uri = Uri.parse(baseUrl).resolve(a.attributes['href']!);
+        final name = a.text.trim();
+        if (name.isEmpty ||
+            uri.host != 'amdm.ru' ||
+            !RegExp(r'^/akkordi/[a-zA-Z0-9_-]+/?$').hasMatch(uri.path))
+          continue;
+        final url = '$baseUrl/akkordi/${uri.pathSegments[1]}/';
+        entries[url] = Artist(
+            name: name,
+            songsLink: url,
+            imageUrl: _resolve(row.querySelector('img')?.attributes['src']));
+        break;
+      }
+    }
+    return entries.values.toList();
+  }
+
+  static List<SongSummary> feed(Document doc) {
+    final result = <String, SongSummary>{};
+    for (final row in doc.querySelectorAll('table.items tr')) {
+      final links = row
+          .querySelectorAll('a[href]')
+          .where((a) => a.text.trim().isNotEmpty)
+          .toList();
+      if (links.length < 2) continue;
+      for (final link in links.skip(1)) {
+        final uri = Uri.parse(baseUrl).resolve(link.attributes['href']!);
+        if (uri.host != 'amdm.ru' ||
+            !RegExp(r'^/akkordi/[^/]+/[0-9]+/[^/]+/?$').hasMatch(uri.path))
+          continue;
+        final url = baseUrl + uri.path;
+        result[url] = SongSummary.fromLink(
+            title: link.text.trim(),
+            artist: links.first.text.trim(),
+            link: url,
+            imageUrl: _resolve(row.querySelector('img')?.attributes['src']));
+        break;
+      }
+    }
+    return result.values.toList();
+  }
+
   /// Блок «Популярные исполнители» на главной странице.
   static List<Artist> parsePopularArtists(Document doc) {
     final section = _findWidgetByHeading(doc, 'Популярные исполнители');

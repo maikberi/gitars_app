@@ -31,15 +31,31 @@ import 'package:gitars_app/data/services/amdm_parser.dart';
 Future<void> main() async {
   final client = http.Client();
   try {
-    stdout.writeln('Fetching homepage…');
-    final homeDoc = await _getDoc(client, AmdmParser.baseUrl);
+    Future<Document> page(String path) =>
+        _getDoc(client, AmdmParser.baseUrl + path);
+    final ranked = AmdmParser.directory(await page('/chords/'));
+    final thematic = AmdmParser.directory(await page('/akkordi/tematika/'));
+    final latest = AmdmParser.feed(await page('/akkordi/'));
+    final popular = AmdmParser.feed(await page('/akkordi/popular/'));
+    stdout.writeln(
+        'FEED latest=${latest.length} popular=${popular.length} themes=${thematic.length} artists=${ranked.length}');
+    if ([ranked, thematic, latest, popular].any((items) => items.isEmpty)) {
+      throw StateError('One of the four feeds is empty');
+    }
+    String slugOf(Artist a) => Uri.parse(a.songsLink).pathSegments[1];
     final sources = {
-      ...artistNames,
-      for (final artist in AmdmParser.parsePopularArtists(homeDoc))
-        if (Uri.parse(artist.songsLink).pathSegments.length >= 2)
-          Uri.parse(artist.songsLink).pathSegments[1]: artist.name,
-      for (final slug in themes.keys) slug: themes[slug]!.$1,
+      for (final artist in ranked) slugOf(artist): artist.name,
+      for (final item in thematic) slugOf(item): item.name,
+      for (final artist in artistNames.entries)
+        if (!ranked.any((a) => slugOf(a) == artist.key) &&
+            !thematic.any((a) => slugOf(a) == artist.key))
+          artist.key: artist.value,
+      for (final slug in themes.keys)
+        if (!thematic.any((a) => slugOf(a) == slug) &&
+            !ranked.any((a) => slugOf(a) == slug))
+          slug: themes[slug]!.$1,
     };
+    final photos = <String, String>{};
     final artists = <Artist>[];
     final collections = <SongCollection>[];
     final allSongs = <String, SongSummary>{};
@@ -51,11 +67,13 @@ Future<void> main() async {
       }
     }
 
-    final popularDoc =
-        await _getDoc(client, '${AmdmParser.baseUrl}/akkordi/popular/');
-    save('popular', AmdmParser.parseSongRows(popularDoc));
+    save('latest', latest);
+    save('popular', popular);
+    final cache = File('.song-cache/parts.json');
+    final stored = await cache.exists()
+        ? jsonDecode(await cache.readAsString()) as Map<String, dynamic>
+        : <String, dynamic>{};
     for (final entry in sources.entries) {
-      if (artists.any((a) => a.name == entry.value)) continue;
       final slug = entry.key;
       if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(slug)) continue;
       final url = artistUrl(slug);
@@ -72,11 +90,14 @@ Future<void> main() async {
         stdout.writeln('$slug: ${songs.length} songs');
         if (songs.isEmpty) continue;
         save(url, songs);
-        if (themes.containsKey(slug)) {
-          collections
-              .add(themeCollections.firstWhere((item) => item.link == url));
-        } else {
-          final photo = await _artistPhoto(client, doc, slug);
+        final photo = await _artistPhoto(client, doc, slug);
+        if (photo != null) photos[slug] = photo;
+        if (thematic.any((a) => slugOf(a) == slug) ||
+            themes.containsKey(slug)) {
+          collections.add(
+              SongCollection(title: entry.value, link: url, imageUrl: photo));
+        }
+        if (ranked.any((a) => slugOf(a) == slug)) {
           artists
               .add(Artist(name: entry.value, songsLink: url, imageUrl: photo));
         }
@@ -84,15 +105,35 @@ Future<void> main() async {
         stderr.writeln('failed: $e');
       }
     }
+    for (final song in [...latest, ...popular]) {
+      final slug = Uri.parse(song.link).pathSegments[1];
+      if (photos.containsKey(slug) ||
+          song.imageUrl == null ||
+          !RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(slug)) continue;
+      final photo = await _savePhoto(
+          client, song.imageUrl!.replaceFirst('/33x33/', '/250/'), slug);
+      if (photo != null) photos[slug] = photo;
+    }
+    collections.sort((a, b) {
+      int rank(SongCollection item) {
+        final i = thematic.indexWhere((t) => t.songsLink == item.link);
+        return i < 0 ? thematic.length : i;
+      }
+
+      return rank(a).compareTo(rank(b));
+    });
     // Не заменять рабочий каталог пустой выдачей при изменении вёрстки.
-    if (artists.isEmpty || collections.isEmpty || allSongs.length < 100) {
+    if (artists.length < ranked.length * 0.7 ||
+        collections.length < thematic.length * 0.7 ||
+        allSongs.length < 1000) {
       throw StateError(
           'Incomplete catalog: ${artists.length} artists, ${collections.length} collections, ${allSongs.length} songs');
     }
 
     // Сохраняем только обозначения аккордов, без строк текста.
     final featured = <String>{
-      ...bySourceLink['popular']!.take(24),
+      ...bySourceLink['popular']!,
+      ...bySourceLink['latest']!,
       for (final item in collections) ...bySourceLink[item.link]!.take(2),
     };
     final titles = <String>[
@@ -168,7 +209,24 @@ Future<void> main() async {
     }
     final anchors = <String, Map<String, String>>{};
     final progressions = <String, List<String>>{};
-    for (final id in featured) {
+    // Дозагружаем недостающие схемы постепенно, повторно используем результат.
+    final now = DateTime.now().toUtc();
+    stored.removeWhere((id, value) => !allSongs.containsKey(id));
+    for (final item in stored.entries) {
+      if (item.value['rows'] != null) {
+        progressions[item.key] = (item.value['rows'] as List).cast<String>();
+        anchors[item.key] = (item.value['keys'] as Map).cast<String, String>();
+      }
+    }
+    bool fresh(String id) =>
+        stored[id] != null &&
+        now.difference(DateTime.parse(stored[id]['time'])).inDays <
+            (progressions.containsKey(id) ? 30 : 7);
+    final extra = allSongs.keys
+        .where((id) => !fresh(id) && !featured.contains(id))
+        .take(40);
+    for (final id in [...featured, ...extra]) {
+      if (fresh(id)) continue;
       final song = allSongs[id]!;
       final uri = Uri.parse(song.link);
       if (uri.scheme != 'https' ||
@@ -182,11 +240,18 @@ Future<void> main() async {
         if (chords.isNotEmpty) {
           progressions[id] = chords;
           anchors[id] = AmdmParser.chordAnchors(doc);
+          stored[id] = {
+            'time': now.toIso8601String(),
+            'rows': chords,
+            'keys': anchors[id]
+          };
           if (id.contains('/kukla_kolduna/') ||
               id.contains('/prygnu_so_skaly/') ||
               id.contains('/lesnik/'))
             stdout.writeln('MATCH $id: ${anchors[id]!.length}');
         }
+        if (chords.isEmpty && stored[id] == null)
+          stored[id] = {'time': now.toIso8601String()};
       } catch (e) {
         stderr.writeln('No chords for $id: $e');
       }
@@ -194,7 +259,11 @@ Future<void> main() async {
     stdout.writeln(
         'Check progressions: ${progressions.length} of ${featured.length}');
     stdout.writeln('IMAGES ${artists.where((a) => a.imageUrl != null).length}');
+    if (progressions.isEmpty) throw StateError('No progressions');
+    await cache.create(recursive: true);
+    await cache.writeAsString(jsonEncode(stored));
     final data = {
+      'photos': photos,
       'anchors': anchors,
       'progressions': progressions,
       'fetchedAt': DateTime.now().toUtc().toIso8601String(),
@@ -209,7 +278,7 @@ Future<void> main() async {
           .map((c) => {
                 'title': c.title,
                 'link': c.link,
-                'imageUrl': null,
+                'imageUrl': c.imageUrl,
               })
           .toList(),
       'songs': allSongs.values.map((s) => s.toJson()).toList(),
@@ -248,6 +317,14 @@ Future<String?> _artistPhoto(
             ?.attributes['content'] ??
         doc.querySelector('img[src*="/cs/images/artist/"]')?.attributes['src'];
     if (path == null) return null;
+    return await _savePhoto(client, path, slug);
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<String?> _savePhoto(http.Client client, String path, String slug) async {
+  try {
     final uri = Uri.parse(AmdmParser.baseUrl).resolve(path);
     if (uri.host != 'amdm.ru' ||
         uri.scheme != 'https' ||
