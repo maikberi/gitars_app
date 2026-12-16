@@ -88,25 +88,73 @@ class _HomeScreenState extends State<HomeScreen> {
               link: item.link,
               repository: widget.repository)));
 
-  Widget _quick(String title, Widget cover, VoidCallback tap) {
-    return Material(
-        color: Colors.white.withValues(alpha: .105),
-        borderRadius: BorderRadius.circular(6),
+  Widget _quick(String title, IconData icon, Color accent, VoidCallback tap) =>
+      Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: Colors.white.withValues(alpha: .08)),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-            onTap: tap,
+          onTap: tap,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
             child: Row(children: [
-              AspectRatio(aspectRatio: 1, child: cover),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: .15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: accent, size: 18),
+              ),
               const SizedBox(width: 9),
               Expanded(
-                  child: Text(title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 13, fontWeight: FontWeight.w700))),
-              const SizedBox(width: 4),
-            ])));
-  }
+                child: Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _search() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Material(
+          color: const Color(0xff203029),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: AppColors.primary.withValues(alpha: .22)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => SearchScreen(repository: widget.repository),
+              ),
+            ),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 15, vertical: 15),
+              child: Row(children: [
+                Icon(Icons.search_rounded, color: AppColors.primary, size: 23),
+                SizedBox(width: 12),
+                Expanded(
+                    child: Text('Песня, исполнитель или аккорд',
+                        style: TextStyle(
+                            fontSize: 14, color: AppColors.textPrimary))),
+                SizedBox(width: 6),
+                Icon(Icons.arrow_forward_rounded,
+                    color: AppColors.textSecondary, size: 17),
+              ]),
+            ),
+          ),
+        ),
+      );
 
   Widget _cover(SongCollection item, BoxFit fit) {
     if (item.imageUrl?.startsWith('data/') == true) {
@@ -127,7 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () => widget.selectTab(5),
             icon: const CircleAvatar(
               radius: 16,
-              backgroundColor: Color(0xffbcaff8),
+              backgroundColor: AppColors.primary,
               child: Text('Г',
                   style: TextStyle(
                       color: Colors.black, fontWeight: FontWeight.bold)),
@@ -202,11 +250,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _browseCard(
-          String title, VoidCallback onTap, Widget Function(BoxFit) image,
-          {int titleLines = 1}) =>
+          String title, VoidCallback onTap, Widget Function(BoxFit) image) =>
       Material(
         color: const Color(0xff282828),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -224,7 +271,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               child: Text(title,
-                  maxLines: titleLines,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
@@ -232,9 +279,48 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
-  Widget _themeCard(SongCollection item) => _browseCard(
-      item.title, () => _collection(item), (fit) => _cover(item, fit),
-      titleLines: 2);
+  Widget _themeCard(SongCollection item) => Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: Colors.white.withValues(alpha: .08)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _collection(item),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(7, 7, 7, 0),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: Stack(fit: StackFit.expand, children: [
+                    Opacity(opacity: .21, child: _cover(item, BoxFit.cover)),
+                    _cover(item, BoxFit.contain),
+                  ]),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(11, 8, 9, 9),
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded,
+                    size: 17, color: AppColors.textSecondary),
+              ]),
+            ),
+          ]),
+        ),
+      );
 
   Widget _artistCover(Artist artist, BoxFit fit) {
     final localPortrait = portraits[artist.name];
@@ -326,60 +412,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final artists = data.artists
         .where((artist) => !themeLinks.contains(artist.songsLink))
         .toList();
-    final quick = [
-      _quick(
-          'Избранное',
-          const DecoratedBox(
-              decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xff4212dd), Color(0xffb6d8cf)])),
-              child: Icon(Icons.favorite_rounded, color: Colors.white)),
-          _favorites),
-      _quick(
-          'Аккорды',
-          const ColoredBox(
-              color: Color(0xff175e50),
-              child: Icon(Icons.grid_view_rounded, color: Color(0xff79ffd6))),
-          () => widget.selectTab(4)),
-    ];
     return Column(children: [
+      _search(),
       Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          child: Material(
-              color: const Color(0xff282828),
-              borderRadius: BorderRadius.circular(28),
-              child: InkWell(
-                  borderRadius: BorderRadius.circular(28),
-                  onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) =>
-                              SearchScreen(repository: widget.repository))),
-                  child: const Padding(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      child: Row(children: [
-                        Icon(Icons.search_rounded, size: 23),
-                        SizedBox(width: 10),
-                        Expanded(
-                            child: Text('Песня, исполнитель или аккорд',
-                                style: TextStyle(
-                                    color: AppColors.textSecondary,
-                                    fontSize: 14))),
-                      ]))))),
-      Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: GridView.count(
-              crossAxisCount: MediaQuery.sizeOf(context).width > 720 ? 4 : 2,
-              shrinkWrap: true,
-              primary: false,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              mainAxisExtent: 55,
-              children: quick)),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(children: [
+          Expanded(
+              child: _quick('Избранное', Icons.favorite_rounded,
+                  const Color(0xffc5a7f7), _favorites)),
+          const SizedBox(width: 10),
+          Expanded(
+              child: _quick('Аккорды', Icons.grid_view_rounded,
+                  AppColors.primary, () => widget.selectTab(4))),
+        ]),
+      ),
       const SizedBox(height: 22),
       if (artists.isNotEmpty) _artists(artists),
       if (data.songs.isNotEmpty)
@@ -444,11 +490,11 @@ class _HomeScreenState extends State<HomeScreen> {
               end: Alignment.bottomCenter,
               stops: [
             0,
-            .42,
+            .34,
             1
           ],
               colors: [
-            Color(0xff332440),
+            Color(0xff23382e),
             AppColors.background,
             AppColors.background
           ])),
