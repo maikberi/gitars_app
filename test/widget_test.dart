@@ -36,7 +36,17 @@ void main() {
     await tester.pumpAndSettle();
 
     final carousel = find.byType(PageView);
-    expect(tester.getSize(carousel).height, 184);
+    final first =
+        find.byKey(const ValueKey('https://amdm.ru/akkordi/theme_1/'));
+    final second =
+        find.byKey(const ValueKey('https://amdm.ru/akkordi/theme_2/'));
+    final third =
+        find.byKey(const ValueKey('https://amdm.ru/akkordi/theme_3/'));
+    final firstSize = tester.getSize(first);
+    expect(firstSize.width, closeTo(firstSize.height, .01));
+    expect(tester.getTopLeft(second).dy, tester.getTopLeft(first).dy);
+    expect(
+        tester.getTopLeft(third).dy, greaterThan(tester.getTopLeft(first).dy));
     final controller = tester.widget<PageView>(carousel).controller!;
     expect(controller.viewportFraction, lessThan(.85));
     expect(controller.page, 0);
@@ -46,7 +56,7 @@ void main() {
     expect(
         find.byWidgetPredicate((widget) =>
             widget is Semantics &&
-            widget.properties.label == 'Тематические подборки, 2 из 8'),
+            widget.properties.label == 'Тематические подборки, 2 из 2'),
         findsOneWidget);
 
     await tester.tap(find.widgetWithText(TextButton, 'Все'));

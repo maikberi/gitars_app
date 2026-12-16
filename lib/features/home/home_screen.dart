@@ -202,7 +202,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _browseCard(
-          String title, VoidCallback onTap, Widget Function(BoxFit) image) =>
+          String title, VoidCallback onTap, Widget Function(BoxFit) image,
+          {int titleLines = 1}) =>
       Material(
         color: const Color(0xff282828),
         borderRadius: BorderRadius.circular(10),
@@ -223,7 +224,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               child: Text(title,
-                  maxLines: 1,
+                  maxLines: titleLines,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
@@ -232,7 +233,8 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 
   Widget _themeCard(SongCollection item) => _browseCard(
-      item.title, () => _collection(item), (fit) => _cover(item, fit));
+      item.title, () => _collection(item), (fit) => _cover(item, fit),
+      titleLines: 2);
 
   Widget _artistCover(Artist artist, BoxFit fit) {
     final localPortrait = portraits[artist.name];
@@ -261,18 +263,60 @@ class _HomeScreenState extends State<HomeScreen> {
                   maxCrossAxisExtent: 300,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  childAspectRatio: 1.25,
                 ),
                 itemCount: collections.length,
                 itemBuilder: (_, index) => _themeCard(collections[index]),
               )),
         ),
-        _BrowseCarousel(
-          key: const PageStorageKey('theme-carousel'),
-          label: 'Тематические подборки',
-          height: 184,
-          itemCount: collections.take(8).length,
-          cardBuilder: (index) => _themeCard(collections[index]),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: LayoutBuilder(builder: (context, constraints) {
+              const gap = 10.0;
+              const pagePadding = 10.0;
+              const pageSize = 4;
+              final preview = collections.take(8).toList();
+              final tileSize =
+                  (constraints.maxWidth * _BrowseCarousel.viewportFraction -
+                          pagePadding -
+                          gap) /
+                      2;
+              return _BrowseCarousel(
+                key: const PageStorageKey('theme-carousel'),
+                label: 'Тематические подборки',
+                height: tileSize * 2 + gap,
+                itemCount: (preview.length + pageSize - 1) ~/ pageSize,
+                cardBuilder: (index) {
+                  final page =
+                      preview.skip(index * pageSize).take(pageSize).toList();
+                  return Column(
+                    children: [
+                      for (var start = 0; start < page.length; start += 2) ...[
+                        if (start > 0) const SizedBox(height: gap),
+                        Row(children: [
+                          for (var cell = start;
+                              cell < page.length && cell < start + 2;
+                              cell++) ...[
+                            if (cell > start) const SizedBox(width: gap),
+                            Expanded(
+                                child: AspectRatio(
+                              key: ValueKey(page[cell].link),
+                              aspectRatio: 1,
+                              child: _themeCard(page[cell]),
+                            )),
+                          ],
+                          if (start + 1 == page.length) ...[
+                            const SizedBox(width: gap),
+                            const Spacer(),
+                          ],
+                        ]),
+                      ],
+                    ],
+                  );
+                },
+              );
+            }),
+          ),
         ),
         const SizedBox(height: 22),
       ]);
@@ -465,6 +509,8 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _BrowseCarousel extends StatefulWidget {
+  static const viewportFraction = .82;
+
   const _BrowseCarousel({
     super.key,
     required this.label,
@@ -483,7 +529,8 @@ class _BrowseCarousel extends StatefulWidget {
 }
 
 class _BrowseCarouselState extends State<_BrowseCarousel> {
-  final _controller = PageController(viewportFraction: .82);
+  final _controller =
+      PageController(viewportFraction: _BrowseCarousel.viewportFraction);
   int _page = 0;
 
   @override
