@@ -4,6 +4,7 @@ import '../../data/models/artist.dart';
 import '../../data/models/song.dart';
 import '../../data/repositories/songs_repository.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/cors_proxy.dart';
 import '../../data/models/discovery.dart';
 import '../../core/widgets/song_tile.dart';
 import '../../core/widgets/section_header.dart';
@@ -305,6 +306,11 @@ class _HomeScreenState extends State<HomeScreen> {
               aspectRatio: 1,
               child: CircleAvatar(
                   backgroundColor: colors[index % 4],
+                  foregroundImage: artist.imageUrl == null
+                      ? null
+                      : NetworkImage(withCorsProxyIfWeb(artist.imageUrl!)),
+                  onForegroundImageError:
+                      artist.imageUrl == null ? null : (_, __) {},
                   backgroundImage: photo == null
                       ? null
                       : AssetImage('lib/images/$photo.png'),

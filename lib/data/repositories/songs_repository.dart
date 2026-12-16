@@ -8,6 +8,7 @@ import '../models/song.dart';
 import '../models/song_search.dart';
 import '../models/discovery.dart';
 import '../services/chords_api_service.dart';
+import '../services/lyrics_service.dart';
 
 /// Данные для трёх горизонтальных секций Главного экрана за один заход.
 class HomeSnapshot {
@@ -50,6 +51,7 @@ class SongsRepository {
   final http.Client _httpClient;
 
   Future<_WebCatalog?>? _catalogFuture;
+  final _anchors = <String, Map<String, String>>{};
   final _progressions = <String, List<String>>{};
 
   SongDetails? chordPreview(SongSummary song) {
@@ -92,6 +94,10 @@ class SongsRepository {
 
       final json =
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      for (final entry in (json['anchors'] as Map? ?? {}).entries) {
+        _anchors[entry.key as String] =
+            (entry.value as Map).cast<String, String>();
+      }
       for (final entry in (json['progressions'] as Map? ?? {}).entries) {
         _progressions[entry.key as String] =
             (entry.value as List).cast<String>();
@@ -112,9 +118,15 @@ class SongsRepository {
           imageUrl: map['imageUrl'] as String?,
         );
       }).toList();
-      final songs = (json['songs'] as List)
-          .map((raw) => SongSummary.fromJson(raw as Map<String, dynamic>))
-          .toList();
+      final photos = {
+        for (final a in artists)
+          if (a.imageUrl != null) a.name: a.imageUrl
+      };
+      final songs = (json['songs'] as List).map((raw) {
+        final map = raw as Map<String, dynamic>;
+        map['imageUrl'] = photos[map['artist']] ?? map['imageUrl'];
+        return SongSummary.fromJson(map);
+      }).toList();
       // Одинаковые названия на AmDm часто представлены десятком версий.
       // Сначала показываем версию с доступными аккордами.
       final unique = <String, SongSummary>{};
@@ -228,10 +240,37 @@ class SongsRepository {
   Future<SongDetails> fetchSongDetails(SongSummary song) async {
     final cached = _recent[song.link];
     if (cached != null) return cached;
-    final details = await _api.fetchSongDetails(song);
+    final details =
+        kIsWeb ? await _webDetails(song) : await _api.fetchSongDetails(song);
     _recent[song.link] = details;
     if (_recent.length > 50) _recent.remove(_recent.keys.first);
     return details;
+  }
+
+  Future<SongDetails> _webDetails(SongSummary song) async {
+    // Сначала пробуем получить исходный подбор со встроенными аккордами.
+    // При недоступности прокси не задерживаем показ найденного текста.
+    final original = _api
+        .fetchSongDetails(song)
+        .then<SongDetails?>((d) => d, onError: (_) => null);
+    final lyrics = LyricsService(_httpClient)
+        .find(song, _anchors[song.id] ?? const {})
+        .then<SongDetails?>(
+            (lines) => lines == null
+                ? null
+                : SongDetails(
+                    summary: song, lines: lines, fromLyricsService: true),
+            onError: (_) => null);
+    final first = await Future.any([original, lyrics]);
+    if (first != null && !first.fromLyricsService) return first;
+    final source = await original.timeout(const Duration(milliseconds: 450),
+        onTimeout: () => null);
+    if (source != null) return source;
+    final fallback = first ?? await lyrics;
+    if (fallback != null) return fallback;
+    final last = await original;
+    if (last != null) return last;
+    throw ChordsApiException('Текст песни сейчас недоступен');
   }
 
   void dispose() {

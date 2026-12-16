@@ -64,7 +64,11 @@ class SongLine {
 
 /// Полный текст+аккорды песни, полученные с источника.
 class SongDetails {
-  const SongDetails({required this.summary, required this.lines});
+  const SongDetails(
+      {required this.summary,
+      required this.lines,
+      this.fromLyricsService = false});
+  final bool fromLyricsService;
 
   final SongSummary summary;
   final List<SongLine> lines;

@@ -5,6 +5,6 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 /// На Android/iOS/desktop такого ограничения нет, поэтому URL возвращается
 /// как есть.
 String withCorsProxyIfWeb(String url) {
-  if (!kIsWeb) return url;
+  if (!kIsWeb || url.startsWith('data/artists/')) return url;
   return 'https://api.allorigins.win/raw?url=${Uri.encodeComponent(url)}';
 }

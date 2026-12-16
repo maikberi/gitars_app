@@ -44,8 +44,21 @@ class LyricsService {
       if (lyrics.isEmpty) continue;
       final result = <SongLine>[];
       var matches = 0;
-      for (final line in const LineSplitter().convert(lyrics)) {
-        final row = chords[lineKey(line)];
+      final lines = const LineSplitter().convert(lyrics);
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i];
+        var row = chords[lineKey(line)];
+        // Источники могут по-разному переносить одну строку куплета.
+        // Не пересекаем границы строф и не подставляем аккорды по позиции.
+        if (row == null && chords.isNotEmpty && line.trim().isNotEmpty) {
+          var combined = line;
+          for (var j = i + 1; j < lines.length && j <= i + 2; j++) {
+            if (lines[j].trim().isEmpty) break;
+            combined += lines[j];
+            row = chords[lineKey(combined)];
+            if (row != null) break;
+          }
+        }
         if (row != null) {
           result.add(SongLine(text: row, isChordLine: true));
           matches++;
