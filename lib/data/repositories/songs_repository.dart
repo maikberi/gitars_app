@@ -11,6 +11,7 @@ import '../models/discovery.dart';
 import '../services/chords_api_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/song_cache.dart';
+import '../services/song_api_client.dart';
 
 /// Данные для разделов Главного экрана за один заход.
 class HomeSnapshot {
@@ -264,7 +265,7 @@ class SongsRepository {
         _recent[song.id] ?? (kIsWeb ? await _cache.read(song) : null);
     if (cached != null) {
       yield cached;
-      if (cached.chordsUsed.isNotEmpty) return;
+      if (cached.chordsUsed.isNotEmpty && !cached.fromLyricsService) return;
     }
     final original = _api.fetchSongDetails(song);
     if (!kIsWeb) {
@@ -279,7 +280,17 @@ class SongsRepository {
             ? null
             : SongDetails(
                 summary: song, lines: lines, fromLyricsService: true));
-    yield* bestSong([original, lyrics], cached: cached).map((song) {
+    const apiUrl = String.fromEnvironment('SONG_API_URL');
+    final endpoint = Uri.tryParse(apiUrl);
+    yield* bestSong([
+      if (endpoint != null &&
+          endpoint.scheme == 'https' &&
+          endpoint.host.isNotEmpty)
+        SongApiClient(_httpClient, endpoint).fetch(song),
+      original,
+      lyrics,
+    ], cached: cached)
+        .map((song) {
       _remember(song);
       return song;
     });
@@ -300,19 +311,20 @@ class SongsRepository {
           ? Stream.error(ChordsApiException('Текст недоступен'))
           : const Stream.empty();
     var pending = sources.length;
-    var score = cached == null ? 0 : 1;
+    int rank(SongDetails value) => value.chordsUsed.isEmpty
+        ? 1
+        : value.fromLyricsService
+            ? 2
+            : 3;
+    var score = cached == null ? 0 : rank(cached);
     void accept(SongDetails? value) {
       if (stream.isClosed) return;
       if (value != null &&
           value.lines.any((l) => !l.isChordLine && l.text.trim().isNotEmpty)) {
-        final rank = value.chordsUsed.isEmpty
-            ? 1
-            : value.fromLyricsService
-                ? 2
-                : 3;
-        if (rank > score) {
+        final valueRank = rank(value);
+        if (valueRank > score) {
           stream.add(value);
-          score = rank;
+          score = valueRank;
         }
       }
       if (--pending == 0 || score == 3) {
