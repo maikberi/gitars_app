@@ -172,7 +172,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Row(children: [
           IconButton(
             tooltip: 'Профиль',
-            onPressed: () => widget.selectTab(5),
+            onPressed: () => widget.selectTab(4),
             icon: const CircleAvatar(
               radius: 16,
               backgroundColor: AppColors.primary,
@@ -423,7 +423,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 10),
           Expanded(
               child: _quick('Аккорды', Icons.grid_view_rounded,
-                  AppColors.primary, () => widget.selectTab(4))),
+                  AppColors.primary, () => widget.selectTab(3))),
         ]),
       ),
       const SizedBox(height: 22),

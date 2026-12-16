@@ -20,6 +20,15 @@ void main() {
 
     expect(find.text('Гитара'), findsOneWidget);
     expect(find.byIcon(Icons.home_rounded), findsOneWidget);
+    final navigation = find.byType(NavigationBar);
+    expect(tester.widget<NavigationBar>(navigation).destinations, hasLength(5));
+    expect(find.text('Метроном'), findsNothing);
+    await tester.tap(find.descendant(
+      of: navigation,
+      matching: find.text('Аккорды'),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(navigation).selectedIndex, 3);
   });
 
   testWidgets('Home shows eight square themes in a stationary two-column grid',
