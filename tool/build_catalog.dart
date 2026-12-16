@@ -33,6 +33,12 @@ Future<void> main() async {
   try {
     stdout.writeln('Fetching homepage…');
     final homeDoc = await _getDoc(client, AmdmParser.baseUrl);
+    for(final path in ['korol_i_shut/23540/kukla_kolduna','splin/23932/vyhoda_net','kino']){
+      final r=await client.get(Uri.parse('https://amdm.ru/akkordi/$path/'));
+      final doc=html_parser.parse(utf8.decode(r.bodyBytes,allowMalformed:true));
+      final lines=AmdmParser.parseSongLines(doc);
+      print('Check $path: ${r.statusCode}, frame: ${r.headers["x-frame-options"]} / ${r.headers["content-security-policy"]}, lines: ${lines?.length}, chords: ${doc.querySelectorAll(".podbor__chord").length}, links: ${doc.querySelectorAll("a[href]").map((a)=>a.attributes["href"]).where((s)=>s!=null && s.contains("/akkordi/") && RegExp(r"/[0-9]+/").hasMatch(s)).take(3)}');
+    }
     final sources = {
       ...artistNames,
       for (final artist in AmdmParser.parsePopularArtists(homeDoc))
