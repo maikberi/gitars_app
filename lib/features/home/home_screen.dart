@@ -328,7 +328,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ? const Center(child: Icon(Icons.person_rounded, size: 48))
         : Image.asset('lib/images/$localPortrait.png', fit: fit);
     final url = artist.imageUrl;
-    return url == null
+    return artist.name == 'Король и Шут' || url == null
         ? fallback()
         : Image.network(
             withCorsProxyIfWeb(url),
@@ -394,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
               )),
         ),
         _BrowseCarousel(
-          key: const PageStorageKey('artist-carousel'),
+          key: ValueKey(artists.take(8).length),
           label: 'Популярные исполнители',
           height: 224,
           itemCount: artists.take(8).length,
@@ -412,6 +412,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final artists = data.artists
         .where((artist) => !themeLinks.contains(artist.songsLink))
         .toList();
+    final featuredIndex = artists.indexWhere(
+      (artist) => artist.songsLink.contains('/akkordi/korol_i_shut/'),
+    );
+    if (featuredIndex > 0) {
+      artists.insert(0, artists.removeAt(featuredIndex));
+    }
     return Column(children: [
       _search(),
       Padding(
@@ -541,8 +547,24 @@ class _BrowseCarousel extends StatefulWidget {
 }
 
 class _BrowseCarouselState extends State<_BrowseCarousel> {
-  final _controller = PageController(viewportFraction: .82);
-  int _page = 0;
+  late final _firstPage = widget.itemCount > 1 ? widget.itemCount * 1000 : 0;
+  late final _controller = PageController(
+    viewportFraction: .92,
+    initialPage: _firstPage,
+    keepPage: false,
+  );
+  int _selected = 0;
+
+  void _onPageChanged(int page) {
+    setState(() => _selected = page % widget.itemCount);
+    if (page == 0 && _firstPage > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _controller.hasClients && _controller.page == 0) {
+          _controller.jumpToPage(_firstPage);
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -553,7 +575,7 @@ class _BrowseCarouselState extends State<_BrowseCarousel> {
   @override
   Widget build(BuildContext context) {
     final previewCount = widget.itemCount;
-    final selected = _page.clamp(0, previewCount - 1);
+    final selected = _selected;
     return Column(children: [
       SizedBox(
         height: widget.height,
@@ -566,11 +588,11 @@ class _BrowseCarouselState extends State<_BrowseCarousel> {
           ),
           child: PageView.builder(
             controller: _controller,
-            itemCount: previewCount,
-            onPageChanged: (index) => setState(() => _page = index),
+            itemCount: previewCount > 1 ? null : previewCount,
+            onPageChanged: _onPageChanged,
             itemBuilder: (_, index) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              child: widget.cardBuilder(index),
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: widget.cardBuilder(index % previewCount),
             ),
           ),
         ),

@@ -31,6 +31,36 @@ void main() {
     expect(tester.widget<NavigationBar>(navigation).selectedIndex, 3);
   });
 
+  testWidgets('Artist carousel starts at Korol i Shut and wraps both ways',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repository = _ArtistCarouselRepository();
+    addTearDown(repository.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: HomeScreen(repository: repository, selectTab: (_) {}),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final carousel = find.byType(PageView);
+    final view = tester.widget<PageView>(carousel);
+    final controller = view.controller!;
+    expect(tester.getCenter(find.text('Король и Шут')).dx, closeTo(195, 1));
+    expect(controller.viewportFraction, .92);
+    final start = controller.initialPage.toDouble();
+    await tester.drag(carousel, const Offset(280, 0));
+    await tester.pumpAndSettle();
+    expect(controller.page, closeTo(start - 1, .01));
+    expect(tester.getCenter(find.text('Последний исполнитель')).dx,
+        closeTo(195, 1));
+    await tester.drag(carousel, const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    expect(controller.page, closeTo(start, .01));
+    expect(tester.getCenter(find.text('Король и Шут')).dx, closeTo(195, 1));
+  });
+
   testWidgets('Home shows eight square themes in a stationary two-column grid',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(360, 1050));
@@ -81,5 +111,25 @@ class _ThemeRepository extends SongsRepository {
                   title: 'Тема ${index + 1}',
                   link: 'https://amdm.ru/akkordi/theme_${index + 1}/',
                 )),
+      );
+}
+
+class _ArtistCarouselRepository extends SongsRepository {
+  @override
+  Future<HomeSnapshot> fetchHomeSnapshot({bool refresh = false}) async =>
+      const HomeSnapshot(
+        artists: [
+          Artist(
+              name: 'Другой исполнитель',
+              songsLink: 'https://amdm.ru/akkordi/artist/'),
+          Artist(
+              name: 'Король и Шут',
+              songsLink: 'https://amdm.ru/akkordi/korol_i_shut/'),
+          Artist(
+              name: 'Последний исполнитель',
+              songsLink: 'https://amdm.ru/akkordi/last/'),
+        ],
+        songs: [],
+        collections: [],
       );
 }
