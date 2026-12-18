@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:record/record.dart';
 
 /// Результат распознавания высоты звука: сама частота и ближайшая нота.
@@ -10,9 +11,11 @@ class PitchResult {
     required this.frequency,
     required this.noteName,
     required this.centsOff,
+    required this.amplitude,
   });
 
   final double frequency;
+  final double amplitude;
   final String noteName;
 
   /// Отклонение в центах от идеальной частоты ноты: 0 — попадание в ноту,
@@ -45,6 +48,8 @@ class PitchDetector {
   final _pendingSamples = <double>[];
   Future<void>? _starting;
   bool _disposed = false;
+  bool _processing = false;
+  int _session = 0;
 
   static const _frameLength = 3072;
 
@@ -75,12 +80,39 @@ class PitchDetector {
   void _onAudioChunk(Uint8List bytes) {
     if (_disposed) return;
     _pendingSamples.addAll(_pcm16ToDoubles(bytes));
-    while (_pendingSamples.length >= _frameLength) {
+    if (_pendingSamples.length > _frameLength * 2) {
+      _pendingSamples.removeRange(0, _pendingSamples.length - _frameLength);
+    }
+    if (!_processing && _pendingSamples.length >= _frameLength) {
       final samples = _pendingSamples.sublist(0, _frameLength);
       _pendingSamples.removeRange(0, _frameLength);
-      final frequency = detectFrequency(samples, sampleRate);
-      _controller.add(frequency == null ? null : _toNote(frequency));
+      unawaited(_process(samples, _session));
     }
+  }
+
+  Future<void> _process(List<double> samples, int session) async {
+    _processing = true;
+    try {
+      final result =
+          kIsWeb ? _measure(samples) : await compute(_measure, samples);
+      if (_disposed || session != _session) return;
+      final frequency = result.frequency;
+      _controller
+          .add(frequency == null ? null : _toNote(frequency, result.amplitude));
+    } finally {
+      _processing = false;
+    }
+  }
+
+  static ({double? frequency, double amplitude}) _measure(
+      List<double> samples) {
+    final rms = sqrt(
+        samples.fold<double>(0, (sum, sample) => sum + sample * sample) /
+            samples.length);
+    return (
+      frequency: detectFrequency(samples, sampleRate),
+      amplitude: (rms * 4).clamp(0.0, 1.0),
+    );
   }
 
   List<double> _pcm16ToDoubles(Uint8List bytes) {
@@ -142,16 +174,20 @@ class PitchDetector {
     return null;
   }
 
-  PitchResult _toNote(double frequency) {
+  PitchResult _toNote(double frequency, double amplitude) {
     final midi = 69 + 12 * (log(frequency / 440) / ln2);
     final roundedMidi = midi.round();
     final centsOff = (midi - roundedMidi) * 100;
     final noteName = _noteNames[((roundedMidi % 12) + 12) % 12];
     return PitchResult(
-        frequency: frequency, noteName: noteName, centsOff: centsOff);
+        frequency: frequency,
+        noteName: noteName,
+        centsOff: centsOff,
+        amplitude: amplitude);
   }
 
   Future<void> stop() async {
+    _session++;
     await _subscription?.cancel();
     _subscription = null;
     _pendingSamples.clear();
