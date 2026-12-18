@@ -89,6 +89,9 @@ class _TunerScreenState extends State<TunerScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_syncMicrophone());
+    });
   }
 
   @override
@@ -113,14 +116,11 @@ class _TunerScreenState extends State<TunerScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Inactive is also used while the OS microphone permission sheet is open.
+    if (state == AppLifecycleState.inactive) return;
     _foreground = state == AppLifecycleState.resumed;
     _updateAnimation();
-    if ((state == AppLifecycleState.paused ||
-            state == AppLifecycleState.hidden) &&
-        _listening &&
-        !_busy) {
-      unawaited(_toggleListening());
-    }
+    unawaited(_syncMicrophone());
   }
 
   @override
@@ -208,33 +208,36 @@ class _TunerScreenState extends State<TunerScreen>
     });
   }
 
-  Future<void> _toggleListening() async {
-    if (_busy) return;
+  Future<void> _syncMicrophone() async {
+    if (!mounted || _busy || _foreground == _listening) return;
+    final start = _foreground;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      if (_listening) {
-        await _detector.stop();
-      } else {
+      if (start) {
         await _detector.start();
-        if (!mounted) return;
-        if (!_foreground) {
-          await _detector.stop();
-          return;
-        }
-        _subscription ??= _detector.pitchStream.listen(_read);
+        if (mounted) _subscription ??= _detector.pitchStream.listen(_read);
+      } else {
+        await _detector.stop();
       }
       if (!mounted) return;
       setState(() {
-        _listening = !_listening;
+        _listening = start;
         _clearReading();
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'Проверьте разрешение на микрофон');
+      if (mounted)
+        setState(() =>
+            _error = 'Разрешите доступ в настройках браузера или телефона');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        if (_error == null && _foreground != _listening) {
+          unawaited(_syncMicrophone());
+        }
+      }
     }
   }
 
@@ -264,16 +267,6 @@ class _TunerScreenState extends State<TunerScreen>
                 value: _haptics,
                 onChanged: (value) => setSheetState(() => _haptics = value),
               ),
-              ListTile(
-                leading:
-                    Icon(_listening ? Icons.stop_rounded : Icons.mic_rounded),
-                title: Text(
-                    _listening ? 'Остановить микрофон' : 'Включить микрофон'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  unawaited(_toggleListening());
-                },
-              ),
             ]),
           ),
         ),
@@ -290,17 +283,11 @@ class _TunerScreenState extends State<TunerScreen>
 
   ({String title, String body}) get _hint {
     if (_busy) return (title: 'Микрофон', body: 'Подключение…');
-    if (_error != null) return (title: 'Включить микрофон', body: _error!);
+    if (_error != null) return (title: 'Микрофон недоступен', body: _error!);
     if (!_listening)
-      return (
-        title: 'Включить микрофон',
-        body: 'Нажмите, чтобы начать настройку'
-      );
+      return (title: 'Подключаем микрофон', body: 'Подождите немного');
     if (_cents == null)
-      return (
-        title: 'Сыграйте струну',
-        body: 'Тюнер слушает. Нажмите, чтобы остановить'
-      );
+      return (title: 'Сыграйте струну', body: 'Тюнер слушает');
     if (_tuned) {
       if (_completed.length == 6)
         return (title: 'Гитара настроена', body: 'Все шесть струн в строю');
@@ -482,46 +469,38 @@ class _TunerScreenState extends State<TunerScreen>
     final hint = _hint;
     return DecoratedBox(
       decoration: _panel(),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: _busy ? null : _toggleListening,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-          child: Row(children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: tunerNeon.withValues(alpha: .12),
-                border: Border.all(color: tunerNeon.withValues(alpha: .7)),
-                boxShadow: [
-                  BoxShadow(
-                      color: tunerNeon.withValues(alpha: .26), blurRadius: 13)
-                ],
-              ),
-              child: Icon(
-                  _listening ? Icons.mic_rounded : Icons.mic_none_rounded,
-                  color: tunerNeon),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        child: Row(children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: tunerNeon.withValues(alpha: .12),
+              border: Border.all(color: tunerNeon.withValues(alpha: .7)),
+              boxShadow: [
+                BoxShadow(
+                    color: tunerNeon.withValues(alpha: .26), blurRadius: 13)
+              ],
             ),
-            const SizedBox(width: 13),
-            Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text(hint.title,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 17)),
-                  const SizedBox(height: 2),
-                  Text(hint.body,
-                      style:
-                          const TextStyle(color: tunerSecondary, fontSize: 13)),
-                ])),
-            if (_listening)
-              const Icon(Icons.stop_circle_outlined,
-                  size: 20, color: tunerSecondary),
-          ]),
-        ),
+            child: Icon(_listening ? Icons.mic_rounded : Icons.mic_none_rounded,
+                color: tunerNeon),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(hint.title,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 17)),
+                const SizedBox(height: 2),
+                Text(hint.body,
+                    style:
+                        const TextStyle(color: tunerSecondary, fontSize: 13)),
+              ])),
+        ]),
       ),
     );
   }

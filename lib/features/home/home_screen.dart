@@ -299,34 +299,30 @@ class _HomeScreenState extends State<HomeScreen> {
   ) =>
       Material(
         color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(19),
-          side: BorderSide(color: AppColors.primary.withValues(alpha: .20)),
-        ),
+        borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Opacity(opacity: .28, child: image(BoxFit.cover)),
-                    Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: image(BoxFit.contain),
+              image(BoxFit.cover),
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Color(0xe9090d21)],
+                      stops: [.55, 1],
                     ),
-                  ],
+                  ),
                 ),
               ),
-              Container(
-                decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                        colors: [Color(0xff16264d), Color(0xff111934)])),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 12,
                 child: Text(
                   title,
                   maxLines: 1,
@@ -342,10 +338,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _themeCard(SongCollection item) => Material(
         color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: AppColors.primary.withValues(alpha: .18)),
-        ),
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _collection(item),
@@ -353,20 +346,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(7, 7, 7, 0),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(11),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Opacity(
-                            opacity: .21, child: _cover(item, BoxFit.cover)),
-                        _cover(item, BoxFit.contain),
-                      ],
-                    ),
-                  ),
-                ),
+                child: _cover(item, BoxFit.contain),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(11, 8, 9, 9),

@@ -192,27 +192,29 @@ class _GlassNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const radius = BorderRadius.vertical(top: Radius.circular(20));
-    return ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            border: Border.all(color: AppColors.primary.withValues(alpha: .14)),
-            gradient: LinearGradient(
+    return Stack(children: [
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [
-                AppColors.surface.withValues(alpha: .68),
-                AppColors.background.withValues(alpha: .89),
-              ],
+              colors: [Colors.transparent, Colors.white, Colors.white],
+              stops: [0, .65, 1],
+            ).createShader(rect),
+            child: ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: ColoredBox(
+                  color: AppColors.background.withValues(alpha: .83),
+                ),
+              ),
             ),
           ),
-          child: child,
         ),
       ),
-    );
+      child,
+    ]);
   }
 }
