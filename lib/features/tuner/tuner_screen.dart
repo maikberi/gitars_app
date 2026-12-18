@@ -13,7 +13,13 @@ class TunerScreen extends StatefulWidget {
   State<TunerScreen> createState() => _TunerScreenState();
 }
 
-class _TunerScreenState extends State<TunerScreen> {
+class _TunerScreenState extends State<TunerScreen>
+    with SingleTickerProviderStateMixin {
+  late final _scroll = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 480),
+  )..repeat();
+
   static const _tunings = {
     'Стандартный строй': [40, 45, 50, 55, 59, 64],
     'Drop D': [38, 45, 50, 55, 59, 64],
@@ -52,6 +58,7 @@ class _TunerScreenState extends State<TunerScreen> {
   void dispose() {
     unawaited(_subscription?.cancel());
     _detector.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -130,8 +137,8 @@ class _TunerScreenState extends State<TunerScreen> {
           child: Center(
               child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            width: width * .154,
-            height: width * .081,
+            width: width * .174,
+            height: width * .094,
             alignment: Alignment.center,
             decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(40),
@@ -171,8 +178,8 @@ class _TunerScreenState extends State<TunerScreen> {
           for (var row = 0; row < 3; row++)
             Positioned(
                 top: height * (.16 + row * .20),
-                left: width * .046,
-                right: width * .046,
+                left: width * .012,
+                right: width * .012,
                 height: height * .19,
                 child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -271,8 +278,8 @@ class _TunerScreenState extends State<TunerScreen> {
         color: const Color(0xff0b0c0e),
         child: SafeArea(child: LayoutBuilder(builder: (context, box) {
           final w = math.min(box.maxWidth, 560.0);
-          final height = math.max(box.maxHeight, w * 1.41);
-          final head = math.min(w * .69, height * .48);
+          final height = math.max(box.maxHeight, w * 1.50);
+          final head = math.min(w * .81, height * .48);
           final graph = height - head;
           return SingleChildScrollView(
               child: Column(children: [
@@ -291,16 +298,19 @@ class _TunerScreenState extends State<TunerScreen> {
               child: Center(
                   child: SizedBox(
                       width: w,
+                      height: graph,
                       child: Stack(children: [
                         Positioned.fill(
-                            child: CustomPaint(
-                                painter: TunerGridPainter(List.of(_trace)))),
+                            child: RepaintBoundary(
+                                child: CustomPaint(
+                                    painter: TunerGridPainter(
+                                        List.of(_trace), _scroll)))),
                         _header(w),
                         for (final mark in [-50, 0, 50])
                           Positioned(
                               left: w * (.45 + mark * .0087),
                               width: w * .10,
-                              top: graph * .265 - 10,
+                              top: graph * .285 - 9,
                               child: Text('${mark > 0 ? '+' : ''}$mark',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(

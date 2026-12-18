@@ -14,7 +14,13 @@ Color pitchColor(double cents) {
 }
 
 class TunerGridPainter extends CustomPainter {
-  const TunerGridPainter(this.trace);
+  TunerGridPainter(this.trace, this.scroll) : super(repaint: scroll);
+  final Animation<double> scroll;
+
+  Offset marker(Size size) => Offset(
+        size.width * (.5 + .0087 * trace.last.clamp(-50, 50)),
+        size.height * .435,
+      );
   final List<double> trace;
 
   @override
@@ -35,11 +41,11 @@ class TunerGridPainter extends CustomPainter {
       ).createShader(Offset.zero & size);
       canvas.drawLine(Offset(x, 0), Offset(x, h), grid);
     }
-    for (double y = h * .265; y < h; y += step) {
+    for (double y = scroll.value * step; y < h; y += step) {
       grid.shader = LinearGradient(colors: [
         Colors.transparent,
         Colors.white.withValues(
-            alpha: .23 * (1 - ((y / h - .48) * 2).abs()).clamp(0.0, 1.0)),
+            alpha: .23 * (1 - ((y / h - .5) * 2).abs()).clamp(0.0, 1.0)),
         Colors.transparent
       ]).createShader(Offset.zero & size);
       canvas.drawLine(Offset(0, y), Offset(w, y), grid);
@@ -54,8 +60,8 @@ class TunerGridPainter extends CustomPainter {
     if (trace.isEmpty) return;
     Offset point(int i) => Offset(
         center + w * .0087 * trace[trace.length - 1 - i].clamp(-50, 50),
-        h * (.405 + i * .015));
-    final tip = point(0);
+        h * (.435 + i * .015));
+    final tip = marker(size);
     final color = pitchColor(trace.last);
     final stroke = Paint()
       ..style = PaintingStyle.stroke
