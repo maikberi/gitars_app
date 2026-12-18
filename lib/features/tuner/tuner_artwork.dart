@@ -234,3 +234,36 @@ class _TunerPainter extends CustomPainter {
       oldDelegate.tuned != tuned ||
       oldDelegate.pulseAt != pulseAt;
 }
+
+class GuitarIconPainter extends CustomPainter {
+  const GuitarIconPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    final paint = Paint()
+      ..color = tunerNeon
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.65
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final guitar = Path()
+      ..moveTo(12, 12)
+      ..cubicTo(8, 8, 10, 15, 5, 15)
+      ..cubicTo(-1, 17, 4, 25, 9, 22)
+      ..cubicTo(12, 20, 10, 18, 14, 17)
+      ..cubicTo(17, 16, 15, 14, 14, 13)
+      ..lineTo(21, 6)
+      ..lineTo(23, 4)
+      ..lineTo(20, 1)
+      ..lineTo(18, 3)
+      ..lineTo(12, 12);
+    canvas.drawPath(guitar, paint);
+    canvas.drawCircle(const Offset(8, 18), 1.4, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(GuitarIconPainter oldDelegate) => false;
+}

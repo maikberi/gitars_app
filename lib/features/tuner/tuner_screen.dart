@@ -42,6 +42,7 @@ class _TunerScreenState extends State<TunerScreen>
   final _detector = PitchDetector();
   final _time = Stopwatch()..start();
   final _completed = <int>{};
+  final _recentCents = <double>[];
   StreamSubscription<PitchResult?>? _subscription;
   Duration? _stableSince;
   Duration? _pulseAt;
@@ -113,6 +114,7 @@ class _TunerScreenState extends State<TunerScreen>
   }
 
   void _clearReading() {
+    _recentCents.clear();
     _cents = null;
     _frequency = null;
     _stableSince = null;
@@ -132,7 +134,6 @@ class _TunerScreenState extends State<TunerScreen>
           !reading.frequency.isFinite ||
           reading.frequency <= 0) {
         _level *= .72;
-        if (!_tuned) _stableSince = null;
         if (_lastSignal != null &&
             now - _lastSignal! > const Duration(milliseconds: 220)) {
           _clearReading();
@@ -161,13 +162,15 @@ class _TunerScreenState extends State<TunerScreen>
       }
       final target = _activeString;
       if (target == null) return;
-      final cents = (midi - _strings[target]) * 100;
+      _recentCents.add((midi - _strings[target]) * 100);
+      if (_recentCents.length > 5) _recentCents.removeAt(0);
+      final ordered = [..._recentCents]..sort();
+      final cents = ordered[ordered.length ~/ 2];
       _lastSignal = now;
       _level += (reading.amplitude - _level) * .35;
-      _frequency = _frequency == null
-          ? reading.frequency
-          : _frequency! + (reading.frequency - _frequency!) * .32;
       _cents = _cents == null ? cents : _cents! + (cents - _cents!) * .34;
+      _frequency =
+          440.0 * math.pow(2, (_strings[target] - 69 + _cents! / 100) / 12);
       if (_cents!.abs() > (_tuned ? 5 : 3) || cents.abs() > (_tuned ? 5 : 3)) {
         _stableSince = null;
         _tuned = false;
@@ -330,8 +333,8 @@ class _TunerScreenState extends State<TunerScreen>
                   padding:
                       const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                   child: Row(children: [
-                    const Icon(Icons.music_note_rounded,
-                        color: tunerNeon, size: 22),
+                    const CustomPaint(
+                        size: Size.square(22), painter: GuitarIconPainter()),
                     const SizedBox(width: 7),
                     Expanded(
                         child: Column(
