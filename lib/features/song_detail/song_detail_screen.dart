@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/chord_card.dart';
@@ -70,10 +71,37 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     super.dispose();
   }
 
+  Uri? get _musicSearch {
+    final path = Uri.tryParse(widget.song.link)?.pathSegments ?? const <String>[];
+    if (path.length < 4 || path[0] != 'akkordi' || path[1] != 'korol_i_shut') {
+      return null;
+    }
+    final title = switch (path[3]) {
+      'kukla_kolduna' => 'Кукла колдуна',
+      'lesnik' => 'Лесник',
+      _ => null,
+    };
+    if (title == null) return null;
+    return Uri.https('music.yandex.ru', '/search', {'text': 'Король и Шут $title'});
+  }
+
+  Future<void> _openMusic(Uri uri) async {
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // A launcher can be unavailable on some devices.
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Не удалось открыть Яндекс Музыку')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final favorites = context.watch<FavoritesStore>();
     final isFavorite = favorites.isFavorite(widget.song);
+    final musicSearch = _musicSearch;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -92,6 +120,16 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
             ),
           ],
         ),
+        bottom: musicSearch == null
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(42),
+                child: TextButton.icon(
+                  onPressed: () => _openMusic(musicSearch),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                  label: const Text('Найти в Яндекс Музыке'),
+                ),
+              ),
         actions: [
           IconButton(
             onPressed: () => favorites.toggle(widget.song),
