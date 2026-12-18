@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
 import 'pitch_detector.dart';
 import 'tuner_artwork.dart';
 
@@ -83,7 +82,8 @@ class _TunerScreenState extends State<TunerScreen> {
       }
       final target = _activeString;
       if (target == null) return;
-      _cents = (midi - _strings[target]) * 100;
+      final raw = (midi - _strings[target]) * 100;
+      _cents = _cents == null ? raw : _cents! + .36 * (raw - _cents!);
       _trace.add(_cents!);
       if (_trace.length > 32) _trace.removeAt(0);
     });
@@ -107,220 +107,215 @@ class _TunerScreenState extends State<TunerScreen> {
         _clearReading();
       });
     } catch (_) {
-      if (mounted)
-        setState(
-            () => _error = 'Не удалось включить микрофон. Проверь разрешения.');
+      if (mounted) {
+        setState(() => _error = 'Проверь доступ к микрофону');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Widget _peg(int index) {
-    final note = _note(_strings[index]);
+  Widget _peg(int index, double width) {
     final selected = index == _activeString;
     return Semantics(
-      selected: selected,
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor:
-              selected ? AppColors.primary : AppColors.surfaceElevated,
-          foregroundColor: selected ? Colors.black : AppColors.textPrimary,
-          padding: EdgeInsets.zero,
-          minimumSize: const Size(54, 46),
-        ),
-        onPressed: () => setState(() {
-          _auto = false;
-          _activeString = index;
-          _clearReading();
-        }),
-        child: Text(note, style: const TextStyle(fontWeight: FontWeight.w700)),
-      ),
-    );
+        selected: selected,
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() {
+            _auto = false;
+            _activeString = index;
+            _clearReading();
+          }),
+          child: Center(
+              child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: width * .154,
+            height: width * .081,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(40),
+                border: Border.all(
+                    color: selected ? const Color(0xff26cf52) : Colors.white12),
+                gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: selected
+                        ? const [Color(0xff07aa3f), Color(0xff006d30)]
+                        : const [Color(0xff303334), Color(0xff141718)])),
+            child: Text(_note(_strings[index]),
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: width * .044,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500)),
+          )),
+        ));
+  }
+
+  Widget _head(double width, double height) {
+    return SizedBox(
+        width: width,
+        height: height,
+        child: Stack(children: [
+          Positioned.fill(
+              child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Colors.transparent],
+                stops: [.94, 1]).createShader(bounds),
+            child: Image.asset('lib/images/headstock.webp',
+                fit: BoxFit.fitHeight, excludeFromSemantics: true),
+          )),
+          for (var row = 0; row < 3; row++)
+            Positioned(
+                top: height * (.16 + row * .20),
+                left: width * .046,
+                right: width * .046,
+                height: height * .19,
+                child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      SizedBox(width: width * .20, child: _peg(2 - row, width)),
+                      SizedBox(width: width * .20, child: _peg(3 + row, width)),
+                    ])),
+        ]));
+  }
+
+  Widget _header(double w) {
+    return Padding(
+        padding: EdgeInsets.fromLTRB(w * .05, 8, w * .035, 0),
+        child: Row(children: [
+          Expanded(
+              child: PopupMenuButton<String>(
+            tooltip: 'Выбрать строй',
+            initialValue: _tuning,
+            onSelected: (value) => setState(() {
+              _tuning = value;
+              if (_auto) _activeString = null;
+              _clearReading();
+            }),
+            itemBuilder: (_) => [
+              for (final tuning in _tunings.keys)
+                PopupMenuItem(value: tuning, child: Text(tuning))
+            ],
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Тюнер',
+                      style: TextStyle(
+                          fontSize: w * .067,
+                          height: 1.1,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white)),
+                  Text(_tuning,
+                      style:
+                          TextStyle(fontSize: w * .035, color: Colors.white70)),
+                ]),
+          )),
+          Text('Авто',
+              style: TextStyle(fontSize: w * .035, color: Colors.white)),
+          Transform.scale(
+              scale: .8,
+              child: Switch(
+                activeThumbColor: Colors.white,
+                activeTrackColor: const Color(0xff2be868),
+                value: _auto,
+                onChanged: (value) => setState(() {
+                  _auto = value;
+                  _activeString = value ? null : _activeString ?? 0;
+                  _clearReading();
+                }),
+              )),
+        ]));
+  }
+
+  Widget _reading(double w) {
+    final active = _activeString;
+    final cents = _cents;
+    final action = _listening ? 'Остановить микрофон' : 'Включить микрофон';
+    final hint = _error ?? (!_listening ? action : 'Сыграй струну');
+    return Tooltip(
+        message: action,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _busy ? null : _toggleListening,
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (active != null)
+              Text(_note(_strings[active]),
+                  style: TextStyle(
+                      fontSize: w * (cents == null ? .098 : .13),
+                      height: 1,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white)),
+            if (cents == null)
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(_listening ? Icons.mic : Icons.mic_none,
+                    color: const Color(0xff67f583), size: 19),
+                const SizedBox(width: 5),
+                Flexible(
+                    child: Text(_busy ? 'Подожди…' : hint,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 13, color: Colors.white))),
+              ]),
+          ]),
+        ));
   }
 
   @override
   Widget build(BuildContext context) {
-    final cents = _cents;
-    final inTune = cents != null && cents.abs() < 3;
-    final active = _activeString;
-    final note = active == null ? '–' : _note(_strings[active]);
-    final status = _error ??
-        (!_listening
-            ? 'Включи микрофон, чтобы начать'
-            : cents == null
-                ? 'Сыграй струну'
-                : inTune
-                    ? 'В строе'
-                    : cents < 0
-                        ? 'Подтяни струну'
-                        : 'Ослабь струну');
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xff123322), AppColors.background],
-          stops: [0, .54],
-        ),
-      ),
-      child: SafeArea(
-        child: LayoutBuilder(builder: (context, constraints) {
-          final graphHeight = (constraints.maxHeight * .48).clamp(290.0, 380.0);
-          final headHeight =
-              (constraints.maxHeight - graphHeight - 65).clamp(220.0, 320.0);
-          return ListView(
-            padding: EdgeInsets.zero,
-            children: [
-              SizedBox(
-                height: graphHeight,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                        child: CustomPaint(
-                            painter: TunerGridPainter(trace: List.of(_trace)))),
-                    Positioned(
-                      top: 10,
-                      left: 18,
-                      right: 12,
-                      child: Row(children: [
-                        const Expanded(
-                          child: Text('Тюнер',
-                              style: TextStyle(
-                                  fontSize: 27, fontWeight: FontWeight.w800)),
-                        ),
-                        const Text('Авто'),
-                        Switch(
-                          value: _auto,
-                          onChanged: (value) => setState(() {
-                            _auto = value;
-                            _activeString = value ? null : _activeString ?? 0;
-                            _clearReading();
-                          }),
-                        ),
-                      ]),
-                    ),
-                    Positioned(
-                      left: 18,
-                      top: 58,
-                      child: PopupMenuButton<String>(
-                        tooltip: 'Выбрать строй',
-                        initialValue: _tuning,
-                        onSelected: (value) => setState(() {
-                          _tuning = value;
-                          _clearReading();
-                        }),
-                        itemBuilder: (_) => [
-                          for (final tuning in _tunings.keys)
-                            PopupMenuItem(value: tuning, child: Text(tuning)),
-                        ],
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Row(children: [
-                            Text(_tuning,
-                                style: const TextStyle(
-                                    color: AppColors.textSecondary)),
-                            const Icon(Icons.expand_more_rounded, size: 18),
-                          ]),
-                        ),
-                      ),
-                    ),
-                    const Positioned(
-                      top: 108,
-                      left: 18,
-                      right: 18,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [Text('−50'), Text('0'), Text('+50')],
-                      ),
-                    ),
-                    if (cents != null)
-                      Positioned.fill(
-                        top: 137,
-                        child: Align(
-                          alignment:
-                              Alignment((cents.clamp(-50, 50) / 50) * .79, -1),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: inTune
-                                  ? AppColors.primary
-                                  : AppColors.surfaceElevated,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              child: Text(
-                                '${cents.round() > 0 ? '+' : ''}${cents.round()} ¢',
-                                style: TextStyle(
-                                    color: inTune ? Colors.black : Colors.white,
-                                    fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    Positioned(
-                      bottom: 6,
-                      left: 15,
-                      right: 15,
-                      child: Column(children: [
-                        Text(note,
-                            style: const TextStyle(
-                                fontSize: 53,
-                                height: 1.05,
-                                fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 4),
-                        Text(status,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                color: _error != null
-                                    ? AppColors.error
-                                    : inTune
-                                        ? AppColors.primary
-                                        : AppColors.textSecondary)),
-                      ]),
-                    ),
-                  ],
-                ),
-              ),
-              Center(
-                child: SizedBox(
-                  width: 400,
-                  height: headHeight,
-                  child: LayoutBuilder(builder: (context, box) {
-                    final inset = box.maxWidth * .035;
-                    return Stack(children: [
-                      const Positioned.fill(
-                          child: CustomPaint(painter: HeadstockPainter())),
-                      for (var row = 0; row < 3; row++) ...[
+    return ColoredBox(
+        color: const Color(0xff0b0c0e),
+        child: SafeArea(child: LayoutBuilder(builder: (context, box) {
+          final w = math.min(box.maxWidth, 560.0);
+          final height = math.max(box.maxHeight, w * 1.41);
+          final head = math.min(w * .69, height * .48);
+          final graph = height - head;
+          return SingleChildScrollView(
+              child: Column(children: [
+            Container(
+              height: graph,
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                  gradient: RadialGradient(
+                      center: Alignment(0, -.72),
+                      radius: 1.05,
+                      colors: [
+                    Color(0xff003d22),
+                    Color(0xff001e14),
+                    Color(0xff0b0c0e)
+                  ])),
+              child: Center(
+                  child: SizedBox(
+                      width: w,
+                      child: Stack(children: [
+                        Positioned.fill(
+                            child: CustomPaint(
+                                painter: TunerGridPainter(List.of(_trace)))),
+                        _header(w),
+                        for (final mark in [-50, 0, 50])
+                          Positioned(
+                              left: w * (.45 + mark * .0087),
+                              width: w * .10,
+                              top: graph * .265 - 10,
+                              child: Text('${mark > 0 ? '+' : ''}$mark',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                      fontSize: w * .032,
+                                      color: Colors.white70))),
                         Positioned(
-                            left: inset,
-                            top: box.maxHeight * (.23 + .2 * row) - 23,
-                            child: _peg(2 - row)),
-                        Positioned(
-                            right: inset,
-                            top: box.maxHeight * (.23 + .2 * row) - 23,
-                            child: _peg(3 + row)),
-                      ],
-                    ]);
-                  }),
-                ),
-              ),
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: FilledButton.icon(
-                    onPressed: _busy ? null : _toggleListening,
-                    icon: Icon(
-                        _listening ? Icons.stop_rounded : Icons.mic_rounded),
-                    label: Text(_listening ? 'Остановить' : 'Слушать'),
-                  ),
-                ),
-              ),
-            ],
-          );
-        }),
-      ),
-    );
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            height: w * .18,
+                            child: _reading(w)),
+                      ]))),
+            ),
+            _head(w, head),
+          ]));
+        })));
   }
 }

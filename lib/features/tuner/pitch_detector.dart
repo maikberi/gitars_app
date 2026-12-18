@@ -78,7 +78,7 @@ class PitchDetector {
     while (_pendingSamples.length >= _frameLength) {
       final samples = _pendingSamples.sublist(0, _frameLength);
       _pendingSamples.removeRange(0, _frameLength);
-      final frequency = _detectFrequency(samples, sampleRate);
+      final frequency = detectFrequency(samples, sampleRate);
       _controller.add(frequency == null ? null : _toNote(frequency));
     }
   }
@@ -94,7 +94,7 @@ class PitchDetector {
     return samples;
   }
 
-  double? _detectFrequency(List<double> buffer, int sampleRate) {
+  static double? detectFrequency(List<double> buffer, int sampleRate) {
     final size = buffer.length;
     if (size < 512) return null;
 
