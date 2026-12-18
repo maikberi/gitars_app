@@ -34,7 +34,7 @@ jobs:
         run: dart run tool/build_catalog.dart
       - run: flutter build web --release --base-href /gitars_app/ --dart-define="SONG_API_URL=$SONG_API_URL"
         env:
-          SONG_API_URL: ${{ vars.SONG_API_URL }}
+          SONG_API_URL: ${{ vars.SONG_API_URL || 'https://gitars-app.onrender.com/song' }}
       - uses: actions/configure-pages@v5
         with:
           enablement: true
