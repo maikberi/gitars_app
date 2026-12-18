@@ -1,183 +1,115 @@
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
+Color pitchColor(double cents) {
+  const colors = [
+    Color(0xff08ff28),
+    Color(0xffffe431),
+    Color(0xffff8a18),
+    Color(0xffff3838)
+  ];
+  final t = ((cents.abs() - 3) / 14).clamp(0.0, 3.0);
+  final i = math.min(2, t.floor());
+  return Color.lerp(colors[i], colors[i + 1], t - i)!;
+}
 
 class TunerGridPainter extends CustomPainter {
-  const TunerGridPainter({required this.trace});
-
+  const TunerGridPainter(this.trace);
   final List<double> trace;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    final center = size.width / 2;
-    const spacing = 34.0;
-    canvas.saveLayer(bounds, Paint());
-    final lines = Paint()..color = Colors.white.withValues(alpha: .18);
-    for (var i = -((center / spacing).ceil());
-        i <= (center / spacing).ceil();
-        i++) {
-      final x = center + spacing * i;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), lines);
-    }
-    for (double y = 7; y < size.height; y += spacing) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), lines);
-    }
-    canvas.drawLine(
-      Offset(center, 0),
-      Offset(center, size.height),
-      Paint()..color = AppColors.primary.withValues(alpha: .65),
-    );
-    final vertical = Paint()
-      ..blendMode = BlendMode.dstIn
-      ..shader = const LinearGradient(
+    final w = size.width, h = size.height, center = w / 2;
+    final grid = Paint()..strokeWidth = .55;
+    final step = w / 15.5;
+    for (var i = -7; i <= 7; i++) {
+      final x = center + i * step;
+      grid.shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
           Colors.transparent,
-          Colors.white,
-          Colors.white,
+          Colors.white.withValues(alpha: .26 * (1 - i.abs() / 8)),
           Colors.transparent
         ],
-        stops: [0, .24, .57, 1],
-      ).createShader(bounds);
-    canvas.drawRect(bounds, vertical);
-    final horizontal = Paint()
-      ..blendMode = BlendMode.dstIn
+      ).createShader(Offset.zero & size);
+      canvas.drawLine(Offset(x, 0), Offset(x, h), grid);
+    }
+    for (double y = h * .265; y < h; y += step) {
+      grid.shader = LinearGradient(colors: [
+        Colors.transparent,
+        Colors.white.withValues(
+            alpha: .23 * (1 - ((y / h - .48) * 2).abs()).clamp(0.0, 1.0)),
+        Colors.transparent
+      ]).createShader(Offset.zero & size);
+      canvas.drawLine(Offset(0, y), Offset(w, y), grid);
+    }
+    final axis = Paint()
       ..shader = const LinearGradient(
-        colors: [
-          Colors.transparent,
-          Colors.white,
-          Colors.white,
-          Colors.transparent
-        ],
-        stops: [0, .17, .83, 1],
-      ).createShader(bounds);
-    canvas.drawRect(bounds, horizontal);
-    canvas.restore();
-
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, Color(0xaa00ff36), Colors.transparent],
+          stops: [.27, .55, .9]).createShader(Offset.zero & size);
+    canvas.drawLine(Offset(center, 0), Offset(center, h), axis);
     if (trace.isEmpty) return;
     Offset point(int i) => Offset(
-          center + center * .79 * (trace[i].clamp(-50, 50) / 50),
-          165 + (trace.length - 1 - i) * math.max(1, (size.height - 231) / 31),
-        );
+        center + w * .0087 * trace[trace.length - 1 - i].clamp(-50, 50),
+        h * (.405 + i * .015));
+    final tip = point(0);
+    final color = pitchColor(trace.last);
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
     for (var i = 1; i < trace.length; i++) {
-      canvas.drawLine(
-          point(i - 1),
-          point(i),
-          Paint()
-            ..color = AppColors.primary.withValues(alpha: i / trace.length)
-            ..strokeWidth = 2
-            ..strokeCap = StrokeCap.round);
+      final a = point(i - 1), b = point(i), mid = (a.dy + b.dy) / 2;
+      final path = Path()
+        ..moveTo(a.dx, a.dy)
+        ..cubicTo(a.dx, mid, b.dx, mid, b.dx, b.dy);
+      final opacity = math.min(1.0, (32 - i) / 13);
+      final shade = pitchColor(trace[trace.length - i]);
+      canvas.drawPath(
+          path,
+          stroke
+            ..color = shade.withValues(alpha: opacity * .55)
+            ..strokeWidth = 4
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+      canvas.drawPath(
+          path,
+          stroke
+            ..color = shade.withValues(alpha: opacity)
+            ..strokeWidth = 1.6
+            ..maskFilter = null);
     }
-    canvas.drawCircle(
-        point(trace.length - 1), 4, Paint()..color = AppColors.primary);
+    final ink = Paint()..color = color;
+    canvas.drawCircle(tip, 4.2, ink);
+    final n = trace.last.round();
+    final label = TextPainter(
+        text: TextSpan(
+            text: '${n > 0 ? '+' : ''}$n',
+            style: const TextStyle(
+                fontSize: 13,
+                color: Colors.black,
+                fontWeight: FontWeight.bold)),
+        textDirection: TextDirection.ltr)
+      ..layout();
+    final width = math.max(30.0, label.width + 14);
+    final x = (tip.dx - 6).clamp(width / 2 + 2, w - width / 2 - 2);
+    final rect = Rect.fromCenter(
+        center: Offset(x, tip.dy - 20), width: width, height: 19);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(12)), ink);
+    canvas.drawPath(
+        Path()
+          ..moveTo(x - 3, rect.bottom - 1)
+          ..lineTo(x + 4, rect.bottom - 1)
+          ..lineTo(tip.dx, tip.dy - 4)
+          ..close(),
+        ink);
+    label.paint(
+        canvas, rect.center - Offset(label.width / 2, label.height / 2));
   }
 
   @override
   bool shouldRepaint(TunerGridPainter oldDelegate) =>
-      trace != oldDelegate.trace;
-}
-
-class HeadstockPainter extends CustomPainter {
-  const HeadstockPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.translate(size.width / 2, 0);
-    canvas.scale(size.width / 400, size.height / 300);
-    final wood = Path()
-      ..moveTo(-68, 35)
-      ..cubicTo(-52, 28, -24, 10, -7, 10)
-      ..cubicTo(16, 9, 35, 21, 69, 26)
-      ..quadraticBezierTo(62, 145, 66, 205)
-      ..quadraticBezierTo(39, 229, 33, 252)
-      ..lineTo(33, 300)
-      ..lineTo(-33, 300)
-      ..lineTo(-33, 252)
-      ..quadraticBezierTo(-42, 228, -64, 205)
-      ..quadraticBezierTo(-58, 145, -68, 35)
-      ..close();
-    canvas.drawPath(
-        wood,
-        Paint()
-          ..shader = const LinearGradient(
-            colors: [
-              Color(0xff462319),
-              Color(0xff996044),
-              Color(0xff663c2a),
-              Color(0xff2e1813)
-            ],
-            stops: [0, .29, .7, 1],
-          ).createShader(const Rect.fromLTWH(-70, 0, 140, 300)));
-    canvas.save();
-    canvas.clipPath(wood);
-    for (var i = -67; i <= 67; i += 3) {
-      final grain = Path()
-        ..moveTo(i.toDouble(), 10)
-        ..cubicTo(i + 8, 105, i - 10, 204, i.toDouble(), 300);
-      canvas.drawPath(
-          grain,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..color = Colors.black.withValues(alpha: i.isEven ? .15 : .08));
-    }
-    canvas.restore();
-    canvas.drawPath(
-        wood,
-        Paint()
-          ..color = const Color(0xffb7805b)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4);
-
-    for (var side = -1; side <= 1; side += 2) {
-      for (var row = 0; row < 3; row++) {
-        final y = 69.0 + 60 * row;
-        final knob = Rect.fromCenter(
-            center: Offset(side * 82, y), width: 24, height: 25);
-        canvas.drawLine(
-            Offset(side * 46, y),
-            Offset(side * 82, y),
-            Paint()
-              ..color = const Color(0xff858b8a)
-              ..strokeWidth = 6);
-        canvas.drawRRect(
-            RRect.fromRectAndRadius(knob, const Radius.circular(9)),
-            Paint()
-              ..shader = const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xff4d5655),
-                    Color(0xffd9dedd),
-                    Color(0xff555c5b)
-                  ]).createShader(knob));
-        final post = Offset(side * 43, y);
-        canvas.drawCircle(post, 7, Paint()..color = const Color(0xffadb6b4));
-        canvas.drawCircle(post, 4, Paint()..color = const Color(0xff5b6461));
-        final nutX = side * (6 + 8.0 * row);
-        final string = Path()
-          ..moveTo(post.dx, y)
-          ..lineTo(nutX, 255)
-          ..lineTo(nutX, 300);
-        canvas.drawPath(
-            string,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..color = const Color(0xffddcfb6)
-              ..strokeWidth = side < 0 ? 1.2 + row * .17 : .8);
-      }
-    }
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            const Rect.fromLTWH(-33, 252, 66, 5), const Radius.circular(2)),
-        Paint()..color = const Color(0xffe7d9bd));
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(HeadstockPainter oldDelegate) => false;
+      oldDelegate.trace != trace;
 }
