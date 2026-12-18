@@ -139,12 +139,12 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 
   Widget _search() => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: Material(
           color: const Color(0xff14254c),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: AppColors.primary.withValues(alpha: .43)),
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: AppColors.divider),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -155,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 15, vertical: 15),
+              padding: EdgeInsets.symmetric(horizontal: 15, vertical: 14.5),
               child: Row(
                 children: [
                   Icon(Icons.search_rounded,
@@ -183,49 +183,42 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
-  Widget _cover(SongCollection item, BoxFit fit) {
+  static const _themeArtwork = {
+    'pesni_iz_kino_i_multfilmov',
+    'avtorskie_pesni',
+    'raznye_pesni',
+    'dvorovye_pesni',
+    'narodnye_i_zastolnye_pesni',
+    'peredelannye_pesni_parodii',
+    'hristianskie_pesni',
+    'pesni_iz_anime',
+  };
+
+  static const _artistArtwork = {
+    'alyona_shvets',
+    'ariya',
+    'grazhdanskaya_oborona',
+    'nervy',
+    'splin',
+  };
+
+  Widget _cover(SongCollection item) {
+    final slug = Uri.parse(item.link).pathSegments.skip(1).firstOrNull;
+    if (_themeArtwork.contains(slug)) {
+      return Image.asset('lib/images/theme_$slug.webp', fit: BoxFit.cover);
+    }
     if (item.imageUrl?.startsWith('data/') == true) {
       return Image.network(
         item.imageUrl!,
-        fit: fit,
+        fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => const Icon(Icons.music_note_rounded),
       );
     }
-    final slug = Uri.parse(item.link).pathSegments.skip(1).firstOrNull;
     return Image.asset(
       'lib/images/${themes[slug]?.$2 ?? 'pstol2'}.png',
-      fit: fit,
+      fit: BoxFit.contain,
     );
   }
-
-  Widget _top() => Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: 'Профиль',
-              onPressed: () => widget.selectTab(4),
-              icon: const CircleAvatar(
-                radius: 16,
-                backgroundColor: AppColors.primary,
-                child: Text(
-                  'Г',
-                  style: TextStyle(
-                    color: AppColors.onPrimary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Обновить каталог',
-              onPressed: _reload,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
-        ),
-      );
 
   Widget _songTile(SongSummary song) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -346,7 +339,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: _cover(item, BoxFit.contain),
+                child: _cover(item),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(11, 8, 9, 9),
@@ -377,6 +370,16 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 
   Widget _artistCover(Artist artist, BoxFit fit) {
+    final slug = Uri.parse(artist.songsLink).pathSegments.skip(1).firstOrNull;
+    if (_artistArtwork.contains(slug)) {
+      return Image.asset(
+        'lib/images/artist_$slug.webp',
+        fit: fit,
+        alignment: slug == 'alyona_shvets' || slug == 'grazhdanskaya_oborona'
+            ? const Alignment(0, -.48)
+            : Alignment.center,
+      );
+    }
     final localPortrait = portraits[artist.name];
     Widget fallback() => localPortrait == null
         ? const Center(child: Icon(Icons.person_rounded, size: 48))
@@ -483,7 +486,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     return Column(
       children: [
-        _search(),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
@@ -496,7 +498,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   _favorites,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: _quick(
                   'Аккорды',
@@ -600,7 +602,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       padding: EdgeInsets.only(
                           bottom: MediaQuery.paddingOf(context).bottom),
                       children: [
-                        _top(),
+                        _search(),
                         FutureBuilder<HomeSnapshot>(
                           future: _snapshotFuture,
                           builder: (context, snapshot) {

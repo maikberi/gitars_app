@@ -19,7 +19,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('Гитара'), findsNothing);
-    expect(find.byTooltip('Обновить каталог'), findsOneWidget);
+    expect(find.byTooltip('Обновить каталог'), findsNothing);
+    expect(find.text('Песня, исполнитель или аккорд'), findsOneWidget);
     expect(find.byIcon(Icons.home_rounded), findsOneWidget);
     final navigation = find.byType(NavigationBar);
     expect(tester.widget<NavigationBar>(navigation).destinations, hasLength(5));
