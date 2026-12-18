@@ -195,19 +195,21 @@ class _GlassNavigation extends StatelessWidget {
     return Stack(children: [
       Positioned.fill(
         child: IgnorePointer(
-          child: ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (rect) => const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.transparent, Colors.white, Colors.white],
-              stops: [0, .65, 1],
-            ).createShader(rect),
-            child: ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                child: ColoredBox(
-                  color: AppColors.background.withValues(alpha: .83),
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppColors.background.withValues(alpha: 0),
+                      AppColors.background.withValues(alpha: .77),
+                      AppColors.background.withValues(alpha: .91),
+                    ],
+                    stops: const [0, .42, 1],
+                  ),
                 ),
               ),
             ),
