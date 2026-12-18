@@ -36,7 +36,6 @@ class _TunerScreenState extends State<TunerScreen>
     'A♯',
     'B'
   ];
-  static const _octaves = '₀₁₂₃₄₅₆₇₈₉';
 
   late final _clock = AnimationController.unbounded(vsync: this);
   final _detector = PitchDetector();
@@ -64,7 +63,27 @@ class _TunerScreenState extends State<TunerScreen>
   String? _error;
 
   List<int> get _strings => _tunings[_tuning]!;
-  String _note(int midi) => '${_notes[midi % 12]}${_octaves[midi ~/ 12 - 1]}';
+  String _note(int midi) => '${_notes[midi % 12]}${midi ~/ 12 - 1}';
+
+  Widget _noteLabel(String note, double size) => Text.rich(
+        TextSpan(
+          text: note.substring(0, 1),
+          children: note.length == 1
+              ? null
+              : [
+                  TextSpan(
+                    text: note.substring(1),
+                    style: TextStyle(fontSize: size * .56, letterSpacing: 0),
+                  ),
+                ],
+        ),
+        style: TextStyle(
+          fontSize: size,
+          height: .98,
+          letterSpacing: size > 40 ? -1.8 : -.25,
+          fontWeight: FontWeight.w800,
+        ),
+      );
 
   @override
   void initState() {
@@ -239,7 +258,7 @@ class _TunerScreenState extends State<TunerScreen>
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const ListTile(
                   title: Text('Настройки тюнера'),
-                  subtitle: Text('Опорная частота A₄ · 440 Гц')),
+                  subtitle: Text('Опорная частота A4 · 440 Гц')),
               SwitchListTile(
                 title: const Text('Вибрация при точной настройке'),
                 value: _haptics,
@@ -394,12 +413,7 @@ class _TunerScreenState extends State<TunerScreen>
             ? tunerViolet
             : tunerWarm;
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      Text(note,
-          style: const TextStyle(
-              fontSize: 78,
-              height: .98,
-              letterSpacing: -2.5,
-              fontWeight: FontWeight.w800)),
+      _noteLabel(note, 78),
       const SizedBox(height: 4),
       DecoratedBox(
         decoration: BoxDecoration(
@@ -454,10 +468,8 @@ class _TunerScreenState extends State<TunerScreen>
                       _auto = false;
                       _clearReading();
                     }),
-                    child: Center(
-                        child: Text(_note(_strings[index]),
-                            style: const TextStyle(
-                                fontSize: 23, fontWeight: FontWeight.w800))),
+                    child:
+                        Center(child: _noteLabel(_note(_strings[index]), 23)),
                   ),
                 ),
               ),

@@ -18,11 +18,11 @@ void main() {
     expect(find.byTooltip('Выбрать строй'), findsOneWidget);
     final auto = find.byType(Switch);
     expect(tester.widget<Switch>(auto).value, isTrue);
-    await tester.tap(find.text('E₄'));
+    await tester.tap(find.text('E4', findRichText: true));
     await tester.pump();
     expect(tester.widget<Switch>(auto).value, isFalse);
-    expect(find.text('E₄'), findsNWidgets(2));
-    expect(find.text('E₂'), findsOneWidget);
+    expect(find.text('E4', findRichText: true), findsNWidgets(2));
+    expect(find.text('E2', findRichText: true), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
