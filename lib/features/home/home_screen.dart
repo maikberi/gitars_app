@@ -215,12 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            const Expanded(
-              child: Text(
-                'Гитара',
-                style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-              ),
-            ),
+            const Spacer(),
             IconButton(
               tooltip: 'Обновить каталог',
               onPressed: _reload,
@@ -605,6 +600,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         child: SafeArea(
+          bottom: false,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 880),
@@ -612,6 +608,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Expanded(
                     child: ListView(
+                      padding: EdgeInsets.only(
+                          bottom: MediaQuery.paddingOf(context).bottom),
                       children: [
                         _top(),
                         FutureBuilder<HomeSnapshot>(

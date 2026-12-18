@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import 'core/theme/app_colors.dart';
@@ -83,6 +85,7 @@ class _RootShellState extends State<RootShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
+      extendBody: true,
       body: IndexedStack(
         index: _index,
         children: [
@@ -90,10 +93,9 @@ class _RootShellState extends State<RootShell> {
             if (i == 2 && _index == 2) const TunerScreen() else _pages[i],
         ],
       ),
-      bottomNavigationBar: _index == 2
-          ? ColoredBox(
-              color: AppColors.background,
-              child: SafeArea(
+      bottomNavigationBar: _GlassNavigation(
+        child: _index == 2
+            ? SafeArea(
                 top: false,
                 child: Row(
                   children: [
@@ -144,18 +146,8 @@ class _RootShellState extends State<RootShell> {
                       ),
                   ],
                 ),
-              ),
-            )
-          : DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [AppColors.surface, AppColors.background],
-                ),
-                border: Border(top: BorderSide(color: AppColors.divider)),
-              ),
-              child: NavigationBarTheme(
+              )
+            : NavigationBarTheme(
                 data: NavigationBarThemeData(
                   iconTheme: WidgetStateProperty.resolveWith(
                     (states) => IconThemeData(
@@ -188,7 +180,39 @@ class _RootShellState extends State<RootShell> {
                   destinations: _destinations,
                 ),
               ),
+      ),
+    );
+  }
+}
+
+class _GlassNavigation extends StatelessWidget {
+  const _GlassNavigation({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.vertical(top: Radius.circular(20));
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: AppColors.primary.withValues(alpha: .14)),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                AppColors.surface.withValues(alpha: .68),
+                AppColors.background.withValues(alpha: .89),
+              ],
             ),
+          ),
+          child: child,
+        ),
+      ),
     );
   }
 }
