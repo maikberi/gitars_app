@@ -36,7 +36,9 @@ class _RootShellState extends State<RootShell> {
 
   late final List<Widget> _pages = [
     HomeScreen(
-        repository: _repository, selectTab: (i) => setState(() => _index = i)),
+      repository: _repository,
+      selectTab: (i) => setState(() => _index = i),
+    ),
     SongsScreen(repository: _repository),
     const SizedBox.shrink(),
     const ChordsScreen(),
@@ -81,72 +83,88 @@ class _RootShellState extends State<RootShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: IndexedStack(index: _index, children: [
-        for (var i = 0; i < _pages.length; i++)
-          if (i == 2 && _index == 2) const TunerScreen() else _pages[i]
-      ]),
+      body: IndexedStack(
+        index: _index,
+        children: [
+          for (var i = 0; i < _pages.length; i++)
+            if (i == 2 && _index == 2) const TunerScreen() else _pages[i],
+        ],
+      ),
       bottomNavigationBar: _index == 2
           ? ColoredBox(
-              color: const Color(0xff0b0c0e),
+              color: AppColors.background,
               child: SafeArea(
-                  top: false,
-                  child: Row(children: [
+                top: false,
+                child: Row(
+                  children: [
                     for (var i = 0; i < _destinations.length; i++)
                       Expanded(
-                          child: Semantics(
-                              selected: i == _index,
-                              button: true,
-                              child: InkWell(
-                                onTap: () => setState(() => _index = i),
-                                child: Container(
-                                    height: 54,
-                                    margin: const EdgeInsets.symmetric(
-                                        horizontal: 5, vertical: 4),
-                                    decoration: BoxDecoration(
-                                        color: i == _index
-                                            ? const Color(0xff052d1b)
-                                            : null,
-                                        borderRadius:
-                                            BorderRadius.circular(32)),
-                                    child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          IconTheme(
-                                              data: IconThemeData(
-                                                  size: 23,
-                                                  color: i == _index
-                                                      ? const Color(0xff70fa80)
-                                                      : Colors.white70),
-                                              child: _destinations[i].icon),
-                                          Text(_destinations[i].label,
-                                              style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: i == _index
-                                                      ? const Color(0xff70fa80)
-                                                      : Colors.white70)),
-                                        ])),
-                              ))),
-                  ])),
+                        child: Semantics(
+                          selected: i == _index,
+                          button: true,
+                          child: InkWell(
+                            onTap: () => setState(() => _index = i),
+                            child: Container(
+                              height: 54,
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    i == _index ? AppColors.primaryMuted : null,
+                                borderRadius: BorderRadius.circular(32),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  IconTheme(
+                                    data: IconThemeData(
+                                      size: 23,
+                                      color: i == _index
+                                          ? AppColors.primary
+                                          : AppColors.textSecondary,
+                                    ),
+                                    child: _destinations[i].icon,
+                                  ),
+                                  Text(
+                                    _destinations[i].label,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: i == _index
+                                          ? AppColors.primary
+                                          : AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             )
           : DecoratedBox(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0xff212824), Color(0xff151816)],
+                  colors: [AppColors.surface, AppColors.background],
                 ),
-                border: Border(top: BorderSide(color: Color(0xff343d37))),
+                border: Border(top: BorderSide(color: AppColors.divider)),
               ),
               child: NavigationBarTheme(
                 data: NavigationBarThemeData(
-                  iconTheme:
-                      WidgetStateProperty.resolveWith((states) => IconThemeData(
-                            size: 23,
-                            color: states.contains(WidgetState.selected)
-                                ? AppColors.primary
-                                : AppColors.textSecondary,
-                          )),
+                  iconTheme: WidgetStateProperty.resolveWith(
+                    (states) => IconThemeData(
+                      size: 23,
+                      color: states.contains(WidgetState.selected)
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                    ),
+                  ),
                   labelTextStyle: WidgetStateProperty.resolveWith((states) {
                     final selected = states.contains(WidgetState.selected);
                     return TextStyle(

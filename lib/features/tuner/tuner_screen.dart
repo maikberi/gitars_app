@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_colors.dart';
+
 import 'pitch_detector.dart';
 import 'tuner_artwork.dart';
 
@@ -143,13 +145,16 @@ class _TunerScreenState extends State<TunerScreen>
             decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(40),
                 border: Border.all(
-                    color: selected ? const Color(0xff26cf52) : Colors.white12),
+                    color: selected ? AppColors.primary : Colors.white12),
                 gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: selected
-                        ? const [Color(0xff07aa3f), Color(0xff006d30)]
-                        : const [Color(0xff303334), Color(0xff141718)])),
+                        ? const [Color(0xff174d92), Color(0xff113564)]
+                        : const [
+                            AppColors.surfaceElevated,
+                            AppColors.surface
+                          ])),
             child: Text(_note(_strings[index]),
                 style: TextStyle(
                     color: Colors.white,
@@ -228,7 +233,7 @@ class _TunerScreenState extends State<TunerScreen>
               scale: .8,
               child: Switch(
                 activeThumbColor: Colors.white,
-                activeTrackColor: const Color(0xff2be868),
+                activeTrackColor: AppColors.primary,
                 value: _auto,
                 onChanged: (value) => setState(() {
                   _auto = value;
@@ -260,7 +265,7 @@ class _TunerScreenState extends State<TunerScreen>
             if (cents == null)
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Icon(_listening ? Icons.mic : Icons.mic_none,
-                    color: const Color(0xff67f583), size: 19),
+                    color: AppColors.primary, size: 19),
                 const SizedBox(width: 5),
                 Flexible(
                     child: Text(_busy ? 'Подожди…' : hint,
@@ -275,7 +280,7 @@ class _TunerScreenState extends State<TunerScreen>
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-        color: const Color(0xff0b0c0e),
+        color: AppColors.background,
         child: SafeArea(child: LayoutBuilder(builder: (context, box) {
           final w = math.min(box.maxWidth, 560.0);
           final height = math.max(box.maxHeight, w * 1.50);
@@ -291,9 +296,9 @@ class _TunerScreenState extends State<TunerScreen>
                       center: Alignment(0, -.72),
                       radius: 1.05,
                       colors: [
-                    Color(0xff003d22),
-                    Color(0xff001e14),
-                    Color(0xff0b0c0e)
+                    AppColors.headerGlow,
+                    Color(0xff131e51),
+                    AppColors.background
                   ])),
               child: Center(
                   child: SizedBox(
