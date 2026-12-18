@@ -25,18 +25,40 @@ class PitchResult {
 class PitchDetector {
   static const int sampleRate = 44100;
   static const List<String> _noteNames = [
-    'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B',
+    'C',
+    'C#',
+    'D',
+    'D#',
+    'E',
+    'F',
+    'F#',
+    'G',
+    'G#',
+    'A',
+    'A#',
+    'B',
   ];
 
   final AudioRecorder _recorder = AudioRecorder();
   StreamSubscription<Uint8List>? _subscription;
   final _controller = StreamController<PitchResult?>.broadcast();
+  final _pendingSamples = <double>[];
+  Future<void>? _starting;
+  bool _disposed = false;
+
+  static const _frameLength = 3072;
 
   Stream<PitchResult?> get pitchStream => _controller.stream;
 
   Future<bool> hasPermission() => _recorder.hasPermission();
 
-  Future<void> start() async {
+  Future<void> start() {
+    final pending = _start();
+    _starting = pending;
+    return pending;
+  }
+
+  Future<void> _start() async {
     if (!await hasPermission()) {
       throw StateError('Нет разрешения на использование микрофона');
     }
@@ -47,17 +69,18 @@ class PitchDetector {
         numChannels: 1,
       ),
     );
-    _subscription = stream.listen(_onAudioChunk);
+    if (!_disposed) _subscription = stream.listen(_onAudioChunk);
   }
 
   void _onAudioChunk(Uint8List bytes) {
-    final samples = _pcm16ToDoubles(bytes);
-    final frequency = _detectFrequency(samples, sampleRate);
-    if (frequency == null) {
-      _controller.add(null);
-      return;
+    if (_disposed) return;
+    _pendingSamples.addAll(_pcm16ToDoubles(bytes));
+    while (_pendingSamples.length >= _frameLength) {
+      final samples = _pendingSamples.sublist(0, _frameLength);
+      _pendingSamples.removeRange(0, _frameLength);
+      final frequency = _detectFrequency(samples, sampleRate);
+      _controller.add(frequency == null ? null : _toNote(frequency));
     }
-    _controller.add(_toNote(frequency));
   }
 
   List<double> _pcm16ToDoubles(Uint8List bytes) {
@@ -84,23 +107,39 @@ class PitchDetector {
 
     final minLag = (sampleRate / 800).floor();
     final maxLag = min(size ~/ 2, (sampleRate / 60).ceil());
-    double bestCorrelation = 0;
-    int bestLag = -1;
-
-    for (int lag = minLag; lag < maxLag; lag++) {
-      double correlation = 0;
-      for (int i = 0; i < size - lag; i++) {
-        correlation += buffer[i] * buffer[i + lag];
+    final correlations = List<double>.filled(maxLag + 1, 0);
+    double strongest = 0;
+    for (var lag = minLag - 1; lag <= maxLag; lag++) {
+      double products = 0;
+      double firstEnergy = 0;
+      double secondEnergy = 0;
+      for (var i = 0; i < size - maxLag; i += 3) {
+        final a = buffer[i];
+        final b = buffer[i + lag];
+        products += a * b;
+        firstEnergy += a * a;
+        secondEnergy += b * b;
       }
-      correlation /= (size - lag);
-      if (correlation > bestCorrelation) {
-        bestCorrelation = correlation;
-        bestLag = lag;
-      }
+      final energy = sqrt(firstEnergy * secondEnergy);
+      if (energy == 0) continue;
+      final correlation = products / energy;
+      correlations[lag] = correlation;
+      strongest = max(strongest, correlation);
     }
 
-    if (bestLag <= 0 || bestCorrelation < 0.003) return null;
-    return sampleRate / bestLag;
+    // The earliest strong peak is the fundamental period. Later peaks
+    // may be nearly as strong and would report a lower octave.
+    final threshold = max(.65, strongest * .92);
+    for (var lag = minLag; lag < maxLag; lag++) {
+      final left = correlations[lag - 1];
+      final peak = correlations[lag];
+      final right = correlations[lag + 1];
+      if (peak < threshold || peak <= left || peak < right) continue;
+      final curvature = left - 2 * peak + right;
+      final shift = curvature == 0 ? 0.0 : (left - right) / (2 * curvature);
+      return sampleRate / (lag + shift);
+    }
+    return null;
   }
 
   PitchResult _toNote(double frequency) {
@@ -108,18 +147,31 @@ class PitchDetector {
     final roundedMidi = midi.round();
     final centsOff = (midi - roundedMidi) * 100;
     final noteName = _noteNames[((roundedMidi % 12) + 12) % 12];
-    return PitchResult(frequency: frequency, noteName: noteName, centsOff: centsOff);
+    return PitchResult(
+        frequency: frequency, noteName: noteName, centsOff: centsOff);
   }
 
   Future<void> stop() async {
     await _subscription?.cancel();
     _subscription = null;
+    _pendingSamples.clear();
     await _recorder.stop();
   }
 
   void dispose() {
-    stop();
-    _controller.close();
-    _recorder.dispose();
+    if (_disposed) return;
+    _disposed = true;
+    unawaited(_disposeRecorder());
+  }
+
+  Future<void> _disposeRecorder() async {
+    try {
+      await _starting;
+    } catch (_) {
+      // A denied microphone request still leaves the recorder to dispose.
+    }
+    await _subscription?.cancel();
+    await _recorder.dispose();
+    await _controller.close();
   }
 }
