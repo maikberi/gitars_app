@@ -105,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
         color: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: Colors.white.withValues(alpha: .08)),
+          side: BorderSide(color: AppColors.primary.withValues(alpha: .18)),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -141,10 +141,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _search() => Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Material(
-          color: AppColors.tintedSurface,
+          color: const Color(0xff14254c),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: AppColors.primary.withValues(alpha: .22)),
+            side: BorderSide(color: AppColors.primary.withValues(alpha: .43)),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -164,8 +164,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   Expanded(
                     child: Text(
                       'Песня, исполнитель или аккорд',
-                      style:
-                          TextStyle(fontSize: 14, color: AppColors.textPrimary),
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textPrimary),
                     ),
                   ),
                   SizedBox(width: 6),
@@ -297,7 +299,10 @@ class _HomeScreenState extends State<HomeScreen> {
   ) =>
       Material(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(19),
+          side: BorderSide(color: AppColors.primary.withValues(alpha: .20)),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -316,14 +321,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-              Padding(
+              Container(
+                decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                        colors: [Color(0xff16264d), Color(0xff111934)])),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                 child: Text(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w800),
                 ),
               ),
             ],
@@ -335,7 +344,7 @@ class _HomeScreenState extends State<HomeScreen> {
         color: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: Colors.white.withValues(alpha: .08)),
+          side: BorderSide(color: AppColors.primary.withValues(alpha: .18)),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -588,13 +597,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) => DecoratedBox(
         decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomCenter,
-            stops: [0, .34, 1],
+          gradient: RadialGradient(
+            center: Alignment(-.42, -1.06),
+            radius: 1.08,
+            stops: [0, .43, 1],
             colors: [
-              AppColors.headerGlow,
-              AppColors.background,
+              Color(0xff252479),
+              Color(0xff121c49),
               AppColors.background,
             ],
           ),

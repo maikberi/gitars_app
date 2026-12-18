@@ -58,7 +58,7 @@ class _TunerPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final t = clock.value;
     final cx = size.width / 2;
-    final radius = math.min(cx - 30, size.height * .50);
+    final radius = math.min(cx - 27, size.height * .51);
     final arcCenter = Offset(cx, radius + 28);
     final arcRect = Rect.fromCircle(center: arcCenter, radius: radius);
     final arcShader = const SweepGradient(
@@ -76,7 +76,7 @@ class _TunerPainter extends CustomPainter {
           ..shader = arcShader
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
-          ..strokeWidth = blur > 0 ? 7 : 3
+          ..strokeWidth = blur > 0 ? 7 : 3.5
           ..maskFilter =
               blur > 0 ? MaskFilter.blur(BlurStyle.normal, blur) : null,
       );
@@ -121,10 +121,10 @@ class _TunerPainter extends CustomPainter {
       ..close();
     canvas.drawPath(marker, Paint()..color = tunerNeon);
 
-    final center = Offset(cx, size.height * .56);
-    final r = math.min(size.width * .285, size.height * .30);
+    final center = Offset(cx, size.height * .49);
+    final r = math.min(size.width * .320, size.height * .31);
     final bounds = Rect.fromCircle(center: center, radius: r * 1.25);
-    final warm = pointer > 3 ? tunerWarm : tunerViolet;
+    final warm = pointer > 5 ? tunerWarm : const Color(0xffd48aff);
     final pulseAge = pulseAt == null ? 2.0 : t - pulseAt!.inMilliseconds / 1000;
     final pulse = pulseAge >= 0 && pulseAge < .65
         ? math.sin(math.pi * pulseAge / .65)
@@ -146,7 +146,7 @@ class _TunerPainter extends CustomPainter {
         final p = center +
             Offset(
               math.cos(a) * rr * (1.04 + .085 * bias),
-              math.sin(a) * rr * .90,
+              math.sin(a) * rr * .94,
             );
         if (i == 0) {
           path.moveTo(p.dx, p.dy);
@@ -160,10 +160,16 @@ class _TunerPainter extends CustomPainter {
     final primary = contour(0, 1);
     final shader = SweepGradient(
       transform: GradientRotation(t * .36),
-      colors: [tunerNeon, const Color(0xff203ef5), warm, tunerCyan, tunerNeon],
+      colors: [
+        const Color(0xffa3f9ff),
+        const Color(0xff3675ff),
+        warm,
+        const Color(0xffe0feff),
+        const Color(0xffa3f9ff)
+      ],
       stops: const [0, .24, .48, .74, 1],
     ).createShader(bounds);
-    for (final layer in [(width: 16.0, blur: 13.0), (width: 7.5, blur: 5.0)]) {
+    for (final layer in [(width: 12.0, blur: 13.0), (width: 5.5, blur: 5.0)]) {
       canvas.drawPath(
           primary,
           Paint()
@@ -176,18 +182,19 @@ class _TunerPainter extends CustomPainter {
         primary,
         Paint()
           ..shader = const RadialGradient(
-            colors: [Color(0xff080d25), Color(0xee09163b), Color(0x443e7aff)],
-            stops: [0, .69, 1],
+            center: Alignment(.02, .13),
+            colors: [Color(0xff070b25), Color(0xff0a1641), Color(0xff2359ba)],
+            stops: [0, .55, 1],
           ).createShader(bounds));
     canvas.save();
     canvas.clipPath(primary);
     for (final i in [1, 2]) {
       canvas.drawPath(
-          contour(.38 * i, 1 - .057 * i),
+          contour(.66 * i, 1 - .088 * i),
           Paint()
             ..shader = shader
             ..style = PaintingStyle.stroke
-            ..strokeWidth = i == 1 ? 9 : 3
+            ..strokeWidth = i == 1 ? 16 : 5
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
     }
     canvas.restore();
@@ -196,16 +203,16 @@ class _TunerPainter extends CustomPainter {
         Paint()
           ..shader = shader
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8 + level * .7 + pulse);
+          ..strokeWidth = 2.1 + level * .7 + pulse);
 
-    final waveY = size.height * .94;
+    final waveY = size.height * .90;
     final step = size.width * .64 / 28;
     for (var i = 0; i < 29; i++) {
       final edge = (i - 14).abs() / 14;
       final envelope = math.pow(1 - edge, 1.55).toDouble();
       final motion = .54 + .46 * math.sin(t * 6 + i * .48).abs();
       final h =
-          3 + size.height * .075 * envelope * (.33 + .83 * level) * motion;
+          3 + size.height * .126 * envelope * (.41 + .83 * level) * motion;
       final x = cx + (i - 14) * step;
       final paint = Paint()
         ..color =

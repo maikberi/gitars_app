@@ -309,7 +309,10 @@ class _TunerScreenState extends State<TunerScreen>
         Row(children: [
           const Expanded(
               child: Text('Тюнер',
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800))),
+                  style: TextStyle(
+                      fontSize: 30,
+                      letterSpacing: -.75,
+                      fontWeight: FontWeight.w800))),
           IconButton(
             tooltip: 'Настройки тюнера',
             onPressed: _settings,
@@ -346,7 +349,7 @@ class _TunerScreenState extends State<TunerScreen>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  color: tunerSecondary, fontSize: 11)),
+                                  color: tunerSecondary, fontSize: 13)),
                         ])),
                     const Icon(Icons.expand_more_rounded, size: 17),
                   ]),
@@ -393,7 +396,10 @@ class _TunerScreenState extends State<TunerScreen>
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Text(note,
           style: const TextStyle(
-              fontSize: 61, height: 1, fontWeight: FontWeight.w800)),
+              fontSize: 78,
+              height: .98,
+              letterSpacing: -2.5,
+              fontWeight: FontWeight.w800)),
       const SizedBox(height: 4),
       DecoratedBox(
         decoration: BoxDecoration(
@@ -401,7 +407,7 @@ class _TunerScreenState extends State<TunerScreen>
             border: Border.all(color: color.withValues(alpha: .35)),
             borderRadius: BorderRadius.circular(24)),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (_tuned) ...[
               Icon(Icons.check_circle_rounded, color: color, size: 15),
@@ -409,7 +415,7 @@ class _TunerScreenState extends State<TunerScreen>
             ],
             Text(_status,
                 style: TextStyle(
-                    color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+                    color: color, fontSize: 14, fontWeight: FontWeight.w700)),
           ]),
         ),
       ),
@@ -418,7 +424,7 @@ class _TunerScreenState extends State<TunerScreen>
           padding: const EdgeInsets.only(top: 4),
           child: Text(
               '${hz.toStringAsFixed(2).replaceFirst('.', ',')} Гц · ${cents > 0 ? '+' : ''}$cents ¢',
-              style: const TextStyle(color: tunerSecondary, fontSize: 12)),
+              style: const TextStyle(color: tunerSecondary, fontSize: 13)),
         ),
     ]);
   }
@@ -426,7 +432,7 @@ class _TunerScreenState extends State<TunerScreen>
   Widget _stringPicker(double size) => Column(children: [
         const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text('Струны',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19)),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21)),
           Text('440 Гц', style: TextStyle(color: tunerSecondary, fontSize: 13)),
         ]),
         const SizedBox(height: 7),
@@ -451,7 +457,7 @@ class _TunerScreenState extends State<TunerScreen>
                     child: Center(
                         child: Text(_note(_strings[index]),
                             style: const TextStyle(
-                                fontSize: 20, fontWeight: FontWeight.w800))),
+                                fontSize: 23, fontWeight: FontWeight.w800))),
                   ),
                 ),
               ),
@@ -493,11 +499,11 @@ class _TunerScreenState extends State<TunerScreen>
                     children: [
                   Text(hint.title,
                       style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 15)),
+                          fontWeight: FontWeight.w800, fontSize: 17)),
                   const SizedBox(height: 2),
                   Text(hint.body,
                       style:
-                          const TextStyle(color: tunerSecondary, fontSize: 12)),
+                          const TextStyle(color: tunerSecondary, fontSize: 13)),
                 ])),
             if (_listening)
               const Icon(Icons.stop_circle_outlined,
@@ -514,8 +520,8 @@ class _TunerScreenState extends State<TunerScreen>
             gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xff20266c), Color(0xff090d21), Color(0xff090d21)],
-          stops: [0, .67, 1],
+          colors: [Color(0xff232070), Color(0xff0b102f), Color(0xff090d21)],
+          stops: [0, .50, 1],
         )),
         child: SafeArea(
           child: Center(
@@ -542,8 +548,8 @@ class _TunerScreenState extends State<TunerScreen>
                         pulseAt: _pulseAt,
                         child: Stack(children: [
                           Positioned.fill(
-                            top: graph * .22,
-                            bottom: graph * .10,
+                            top: graph * .14,
+                            bottom: graph * .16,
                             child: Center(child: _reading()),
                           ),
                         ]),
