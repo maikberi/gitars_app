@@ -261,17 +261,27 @@ class SongsRepository {
       watchSong(song).last;
 
   Stream<SongDetails> watchSong(SongSummary song) async* {
-    final cached =
-        _recent[song.id] ?? (kIsWeb ? await _cache.read(song) : null);
+    final pinned = await _cache.read(song, pinned: true);
+    final recent = _recent[song.id] ?? await _cache.read(song);
+    final cached = pinned == null ||
+            (recent != null && _songQuality(recent) > _songQuality(pinned))
+        ? recent
+        : pinned;
     if (cached != null) {
       yield cached;
       if (cached.chordsUsed.isNotEmpty && !cached.fromLyricsService) return;
     }
     final original = _api.fetchSongDetails(song);
     if (!kIsWeb) {
-      final details = await original;
-      _remember(details);
-      yield details;
+      try {
+        final details = await original;
+        if (cached == null || _songQuality(details) > _songQuality(cached)) {
+          _remember(details);
+          yield details;
+        }
+      } catch (_) {
+        if (cached == null) rethrow;
+      }
       return;
     }
     final lyrics = LyricsService(_httpClient)
@@ -299,7 +309,7 @@ class SongsRepository {
   void _remember(SongDetails details) {
     _recent[details.summary.id] = details;
     if (_recent.length > 50) _recent.remove(_recent.keys.first);
-    if (kIsWeb) unawaited(_cache.write(details));
+    unawaited(_cache.write(details));
   }
 
   /// Первые слова сразу видны, поздний подбор с аккордами заменяет их.
@@ -311,17 +321,12 @@ class SongsRepository {
           ? Stream.error(ChordsApiException('Текст недоступен'))
           : const Stream.empty();
     var pending = sources.length;
-    int rank(SongDetails value) => value.chordsUsed.isEmpty
-        ? 1
-        : value.fromLyricsService
-            ? 2
-            : 3;
-    var score = cached == null ? 0 : rank(cached);
+    var score = cached == null ? 0 : _songQuality(cached);
     void accept(SongDetails? value) {
       if (stream.isClosed) return;
       if (value != null &&
           value.lines.any((l) => !l.isChordLine && l.text.trim().isNotEmpty)) {
-        final valueRank = rank(value);
+        final valueRank = _songQuality(value);
         if (valueRank > score) {
           stream.add(value);
           score = valueRank;
@@ -338,6 +343,12 @@ class SongsRepository {
     }
     return stream.stream;
   }
+
+  static int _songQuality(SongDetails value) => value.chordsUsed.isEmpty
+      ? 1
+      : value.fromLyricsService
+          ? 2
+          : 3;
 
   void dispose() {
     _api.dispose();

@@ -45,7 +45,8 @@ class _TunerScreenState extends State<TunerScreen>
   StreamSubscription<PitchResult?>? _subscription;
   Duration? _stableSince;
   Duration? _pulseAt;
-  Duration? _lastSignal;
+  Timer? _signalTimeout;
+  int? _lastConfirmed;
   String _tuning = 'Стандартный строй';
   int? _activeString;
   int? _candidate;
@@ -127,6 +128,7 @@ class _TunerScreenState extends State<TunerScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_subscription?.cancel());
+    _signalTimeout?.cancel();
     _detector.dispose();
     _clock.dispose();
     super.dispose();
@@ -137,8 +139,7 @@ class _TunerScreenState extends State<TunerScreen>
     _cents = null;
     _frequency = null;
     _stableSince = null;
-    _lastSignal = null;
-    _pulseAt = null;
+    _signalTimeout?.cancel();
     _tuned = false;
     _level = 0;
     _candidate = null;
@@ -153,10 +154,9 @@ class _TunerScreenState extends State<TunerScreen>
           !reading.frequency.isFinite ||
           reading.frequency <= 0) {
         _level *= .72;
-        if (_lastSignal != null &&
-            now - _lastSignal! > const Duration(milliseconds: 220)) {
-          _clearReading();
-        }
+        _stableSince = null;
+        _candidate = null;
+        _candidateFrames = 0;
         return;
       }
       final midi = 69 + 12 * math.log(reading.frequency / 440) / math.ln2;
@@ -165,6 +165,10 @@ class _TunerScreenState extends State<TunerScreen>
         for (var i = 1; i < _strings.length; i++) {
           if ((midi - _strings[i]).abs() < (midi - _strings[nearest]).abs())
             nearest = i;
+        }
+        if ((midi - _strings[nearest]).abs() > 1.75) {
+          _clearReading();
+          return;
         }
         if (nearest != _activeString) {
           if (_candidate != nearest) {
@@ -181,22 +185,36 @@ class _TunerScreenState extends State<TunerScreen>
       }
       final target = _activeString;
       if (target == null) return;
-      _recentCents.add((midi - _strings[target]) * 100);
+      final rawCents = (midi - _strings[target]) * 100;
+      if (rawCents.abs() > (_auto ? 175 : 350)) {
+        _clearReading();
+        return;
+      }
+      _recentCents.add(rawCents);
       if (_recentCents.length > 5) _recentCents.removeAt(0);
       final ordered = [..._recentCents]..sort();
       final cents = ordered[ordered.length ~/ 2];
-      _lastSignal = now;
+      _signalTimeout?.cancel();
+      _signalTimeout = Timer(const Duration(milliseconds: 240), () {
+        if (mounted) setState(_clearReading);
+      });
       _level += (reading.amplitude - _level) * .35;
       _cents = _cents == null ? cents : _cents! + (cents - _cents!) * .34;
       _frequency =
           440.0 * math.pow(2, (_strings[target] - 69 + _cents! / 100) / 12);
-      if (_cents!.abs() > (_tuned ? 5 : 3) || cents.abs() > (_tuned ? 5 : 3)) {
+      final tolerance = _tuned ? 5 : 3;
+      if (_cents!.abs() > tolerance || rawCents.abs() > tolerance) {
         _stableSince = null;
         _tuned = false;
+        if (cents.abs() > 7) {
+          _completed.remove(target);
+          if (_lastConfirmed == target) _lastConfirmed = null;
+        }
       } else if (!_tuned) {
         _stableSince ??= now;
-        if (now - _stableSince! >= const Duration(milliseconds: 400)) {
+        if (now - _stableSince! >= const Duration(milliseconds: 280)) {
           _tuned = true;
+          _lastConfirmed = target;
           if (_completed.add(target)) {
             if (!_reduceMotion) {
               _pulseAt = Duration(milliseconds: (_clock.value * 1000).round());
@@ -246,6 +264,8 @@ class _TunerScreenState extends State<TunerScreen>
       _tuning = tuning;
       _activeString = _auto ? null : _activeString ?? 0;
       _completed.clear();
+      _lastConfirmed = null;
+      _pulseAt = null;
       _clearReading();
     });
   }
@@ -274,8 +294,17 @@ class _TunerScreenState extends State<TunerScreen>
     );
   }
 
+  bool get _confirmed =>
+      _tuned ||
+      (_cents == null &&
+          _lastConfirmed != null &&
+          _lastConfirmed == _activeString);
+
   String get _status {
-    if (_cents == null) return 'Сыграйте струну';
+    if (!_listening) return 'Нет сигнала';
+    if (_cents == null) {
+      return _confirmed ? 'Струна настроена' : 'Сыграйте струну';
+    }
     if (_tuned) return 'В строю';
     if (_cents!.abs() <= 3) return 'Проверяем строй';
     return _cents! < 0 ? 'Подтяните' : 'Ослабьте';
@@ -286,20 +315,21 @@ class _TunerScreenState extends State<TunerScreen>
     if (_error != null) return (title: 'Микрофон недоступен', body: _error!);
     if (!_listening)
       return (title: 'Подключаем микрофон', body: 'Подождите немного');
-    if (_cents == null)
-      return (title: 'Сыграйте струну', body: 'Тюнер слушает');
-    if (_tuned) {
+    if (_confirmed) {
       if (_completed.length == 6)
         return (title: 'Гитара настроена', body: 'Все шесть струн в строю');
       for (var step = 1; step < 6; step++) {
         final index = (_activeString! + step) % 6;
         if (!_completed.contains(index)) {
           return (
-            title: 'Следующая струна',
+            title: '${_note(_strings[_activeString!])} настроена',
             body: 'Сыграйте ${_note(_strings[index])} на ${6 - index}-й струне'
           );
         }
       }
+    }
+    if (_cents == null) {
+      return (title: 'Сыграйте струну', body: 'Тюнер слушает');
     }
     if (_cents!.abs() <= 3)
       return (
@@ -394,11 +424,13 @@ class _TunerScreenState extends State<TunerScreen>
     final note = _activeString == null ? '–' : _note(_strings[_activeString!]);
     final hz = _frequency;
     final cents = _cents?.round();
-    final color = _tuned || cents == null
-        ? tunerCyan
-        : cents < 0
-            ? tunerViolet
-            : tunerWarm;
+    final color = _confirmed
+        ? tunerSuccess
+        : cents == null
+            ? tunerSecondary
+            : cents < 0
+                ? tunerViolet
+                : tunerWarm;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       _noteLabel(note, 78),
       const SizedBox(height: 4),
@@ -410,7 +442,7 @@ class _TunerScreenState extends State<TunerScreen>
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (_tuned) ...[
+            if (_confirmed) ...[
               Icon(Icons.check_circle_rounded, color: color, size: 15),
               const SizedBox(width: 4),
             ],
@@ -453,10 +485,19 @@ class _TunerScreenState extends State<TunerScreen>
                     onTap: () => setState(() {
                       _activeString = index;
                       _auto = false;
+                      _lastConfirmed = null;
                       _clearReading();
                     }),
-                    child:
-                        Center(child: _noteLabel(_note(_strings[index]), 23)),
+                    child: Stack(children: [
+                      Center(child: _noteLabel(_note(_strings[index]), 23)),
+                      if (_completed.contains(index))
+                        const Positioned(
+                          right: 3,
+                          top: 3,
+                          child: Icon(Icons.check_circle,
+                              size: 12, color: tunerSuccess),
+                        ),
+                    ]),
                   ),
                 ),
               ),
@@ -468,7 +509,7 @@ class _TunerScreenState extends State<TunerScreen>
   Widget _hintCard() {
     final hint = _hint;
     return DecoratedBox(
-      decoration: _panel(),
+      decoration: _panel(selected: _confirmed),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         child: Row(children: [
@@ -484,8 +525,14 @@ class _TunerScreenState extends State<TunerScreen>
                     color: tunerNeon.withValues(alpha: .26), blurRadius: 13)
               ],
             ),
-            child: Icon(_listening ? Icons.mic_rounded : Icons.mic_none_rounded,
-                color: tunerNeon),
+            child: Icon(
+              _confirmed
+                  ? Icons.check_rounded
+                  : _listening
+                      ? Icons.mic_rounded
+                      : Icons.mic_none_rounded,
+              color: _confirmed ? tunerSuccess : tunerNeon,
+            ),
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -500,6 +547,12 @@ class _TunerScreenState extends State<TunerScreen>
                     style:
                         const TextStyle(color: tunerSecondary, fontSize: 13)),
               ])),
+          if (_error != null)
+            IconButton(
+              onPressed: _syncMicrophone,
+              tooltip: 'Повторить подключение',
+              icon: const Icon(Icons.refresh_rounded),
+            ),
         ]),
       ),
     );
@@ -535,7 +588,7 @@ class _TunerScreenState extends State<TunerScreen>
                         clock: _clock,
                         level: _level,
                         cents: _cents,
-                        tuned: _tuned,
+                        tuned: _confirmed,
                         pulseAt: _pulseAt,
                         child: Stack(children: [
                           Positioned.fill(

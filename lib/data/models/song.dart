@@ -1,3 +1,5 @@
+import 'chord_notation.dart';
+
 /// Краткая карточка песни в списках/поиске.
 class SongSummary {
   const SongSummary({
@@ -60,6 +62,21 @@ class SongLine {
 
   final String text;
   final bool isChordLine;
+
+  static Iterable<SongLine> parse(String text) sync* {
+    final row = ChordNotation.splitRow(text);
+    if (row.heading != null) {
+      yield SongLine(text: row.heading!, isChordLine: false);
+    }
+    if (row.body.trim().isNotEmpty ||
+        (row.heading == null && row.comment == null)) {
+      yield SongLine(
+          text: row.body, isChordLine: ChordNotation.isChordRow(row.body));
+    }
+    if (row.comment != null) {
+      yield SongLine(text: row.comment!, isChordLine: false);
+    }
+  }
 }
 
 /// Полный текст+аккорды песни, полученные с источника.
@@ -73,14 +90,23 @@ class SongDetails {
   final SongSummary summary;
   final List<SongLine> lines;
 
+  /// Разбирает и старые записи, где заголовок и аккорды были одной строкой.
+  Iterable<SongLine> get displayLines => lines.expand((line) {
+        final row = ChordNotation.splitRow(line.text);
+        if (line.isChordLine || row.heading != null || row.comment != null) {
+          return SongLine.parse(line.text);
+        }
+        return [line];
+      });
+
   /// Уникальные аккорды, встречающиеся в песне, в порядке появления.
   List<String> get chordsUsed {
     final seen = <String>{};
     final result = <String>[];
-    for (final line in lines) {
+    for (final line in displayLines) {
       if (!line.isChordLine) continue;
       for (final token in line.text.trim().split(RegExp(r'\s+'))) {
-        if (token.isEmpty) continue;
+        if (!ChordNotation.token.hasMatch(token)) continue;
         if (seen.add(token)) result.add(token);
       }
     }

@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../core/widgets/chord_card.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/models/song.dart';
 import '../../data/repositories/songs_repository.dart';
@@ -28,6 +27,7 @@ class SongDetailScreen extends StatefulWidget {
 
 class _SongDetailScreenState extends State<SongDetailScreen> {
   late Stream<SongDetails> _stream;
+  SongDetails? _latestDetails;
   final _scrollController = ScrollController();
   int _semitones = 0;
   bool _autoScroll = false;
@@ -36,14 +36,31 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _stream = widget.repository.watchSong(widget.song);
+    _stream = _watchSong();
   }
 
-  bool _showChords = false;
+  static const _scrollSpeeds = [20, 40, 60, 90, 120];
+  int _speedIndex = 1;
+
+  Stream<SongDetails> _watchSong() {
+    final favorites = context.read<FavoritesStore>();
+    return widget.repository.watchSong(widget.song).map((details) {
+      _latestDetails = details;
+      if (favorites.isFavorite(details.summary)) {
+        unawaited(favorites.saveOffline(details));
+      }
+      return details;
+    });
+  }
+
+  void _changeSpeed(int step) {
+    setState(() =>
+        _speedIndex = (_speedIndex + step).clamp(0, _scrollSpeeds.length - 1));
+  }
 
   void _reload() {
     setState(() {
-      _stream = widget.repository.watchSong(widget.song);
+      _stream = _watchSong();
     });
   }
 
@@ -51,9 +68,9 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     setState(() => _autoScroll = value);
     _autoScrollTimer?.cancel();
     if (value) {
-      _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 60), (_) {
+      _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 25), (_) {
         if (!_scrollController.hasClients) return;
-        final next = _scrollController.offset + 1;
+        final next = _scrollController.offset + _scrollSpeeds[_speedIndex] / 40;
         if (next >= _scrollController.position.maxScrollExtent) {
           _autoScrollTimer?.cancel();
           setState(() => _autoScroll = false);
@@ -71,19 +88,9 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     super.dispose();
   }
 
-  Uri? get _musicSearch {
-    final path = Uri.tryParse(widget.song.link)?.pathSegments ?? const <String>[];
-    if (path.length < 4 || path[0] != 'akkordi' || path[1] != 'korol_i_shut') {
-      return null;
-    }
-    final title = switch (path[3]) {
-      'kukla_kolduna' => 'Кукла колдуна',
-      'lesnik' => 'Лесник',
-      _ => null,
-    };
-    if (title == null) return null;
-    return Uri.https('music.yandex.ru', '/search', {'text': 'Король и Шут $title'});
-  }
+  Uri get _musicSearch => Uri.https('music.yandex.ru', '/search', {
+        'text': '${widget.song.artist} ${widget.song.title}'.trim(),
+      });
 
   Future<void> _openMusic(Uri uri) async {
     try {
@@ -101,7 +108,6 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   Widget build(BuildContext context) {
     final favorites = context.watch<FavoritesStore>();
     final isFavorite = favorites.isFavorite(widget.song);
-    final musicSearch = _musicSearch;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -120,19 +126,20 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
             ),
           ],
         ),
-        bottom: musicSearch == null
-            ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(42),
-                child: TextButton.icon(
-                  onPressed: () => _openMusic(musicSearch),
-                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                  label: const Text('Найти в Яндекс Музыке'),
-                ),
-              ),
         actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Действия с песней',
+            onSelected: (_) => _openMusic(_musicSearch),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'music',
+                child: Text('Найти в Яндекс Музыке'),
+              ),
+            ],
+          ),
           IconButton(
-            onPressed: () => favorites.toggle(widget.song),
+            onPressed: () =>
+                favorites.toggle(widget.song, details: _latestDetails),
             icon: Icon(
               isFavorite ? Icons.favorite : Icons.favorite_border,
               color: isFavorite ? AppColors.primary : AppColors.textSecondary,
@@ -145,10 +152,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         builder: (context, snapshot) {
           final waiting = snapshot.connectionState == ConnectionState.waiting;
           final backup = widget.repository.chordPreview(widget.song);
-          final canSwitch =
-              snapshot.data?.fromLyricsService == true && backup != null;
-          final details =
-              canSwitch && _showChords ? backup : snapshot.data ?? backup;
+          final details = snapshot.data ?? backup;
           if (details == null) {
             return Center(
                 child: SingleChildScrollView(
@@ -181,39 +185,6 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                             onPressed: _reload, child: const Text('Повторить')),
                     ])),
               ],
-              if (canSwitch)
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  for (final mode in [false, true])
-                    Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: ChoiceChip(
-                            label: Text(mode ? 'Все аккорды' : 'Текст'),
-                            selected: _showChords == mode,
-                            onSelected: (_) {
-                              if (_scrollController.hasClients)
-                                _scrollController.jumpTo(0);
-                              setState(() => _showChords = mode);
-                            })),
-                ]),
-              if (details.chordsUsed.isNotEmpty)
-                SizedBox(
-                  height: 144,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    itemCount: details.chordsUsed.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final chord = ChordTransposer.transposeLine(
-                        details.chordsUsed[index],
-                        _semitones,
-                      );
-                      return SizedBox(
-                          width: 104, child: ChordCard(name: chord));
-                    },
-                  ),
-                ),
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -257,6 +228,27 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                   ],
                 ),
               ),
+              if (_autoScroll)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: 'Замедлить прокрутку',
+                      onPressed:
+                          _speedIndex == 0 ? null : () => _changeSpeed(-1),
+                      icon: const Icon(Icons.remove_rounded),
+                    ),
+                    Text(
+                        'Скорость ${_speedIndex + 1} из ${_scrollSpeeds.length}'),
+                    IconButton(
+                      tooltip: 'Ускорить прокрутку',
+                      onPressed: _speedIndex == _scrollSpeeds.length - 1
+                          ? null
+                          : () => _changeSpeed(1),
+                      icon: const Icon(Icons.add_rounded),
+                    ),
+                  ],
+                ),
               const Divider(color: AppColors.divider, height: 1),
               Expanded(
                 child: SizedBox(
@@ -266,7 +258,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: details.lines.map((line) {
+                        children: details.displayLines.map((line) {
                           final text = line.isChordLine
                               ? ChordTransposer.transposeLine(
                                   line.text, _semitones)

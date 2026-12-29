@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+const tunerSuccess = Color(0xff8affba);
 const tunerCyan = Color(0xff60e3ff);
 const tunerNeon = Color(0xff00e5ff);
 const tunerViolet = Color(0xffac76ff);
@@ -30,13 +31,15 @@ class TunerVisual extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        key: ValueKey(cents != null),
         tween: Tween(end: (cents ?? 0).clamp(-50.0, 50.0)),
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 120),
         builder: (context, pointer, child) => RepaintBoundary(
           child: CustomPaint(
-            painter: _TunerPainter(clock, level, pointer, tuned, pulseAt),
+            painter: _TunerPainter(
+                clock, level, cents == null ? null : pointer, tuned, pulseAt),
             child: child,
           ),
         ),
@@ -50,7 +53,7 @@ class _TunerPainter extends CustomPainter {
 
   final Animation<double> clock;
   final double level;
-  final double pointer;
+  final double? pointer;
   final bool tuned;
   final Duration? pulseAt;
 
@@ -110,24 +113,27 @@ class _TunerPainter extends CustomPainter {
         text.paint(canvas, point - Offset(text.width / 2, text.height / 2));
       }
     }
-    final angle = math.pi + (pointer + 50) * math.pi / 100;
-    final anchor = around(angle, radius + 7);
-    final normal = Offset(-math.sin(angle), math.cos(angle));
-    final tip = around(angle, radius - 13);
-    final marker = Path()
-      ..moveTo(anchor.dx + normal.dx * 7, anchor.dy + normal.dy * 7)
-      ..lineTo(anchor.dx - normal.dx * 7, anchor.dy - normal.dy * 7)
-      ..lineTo(tip.dx, tip.dy)
-      ..close();
-    canvas.drawPath(marker, Paint()..color = tunerNeon);
+    if (pointer case final offset?) {
+      final angle = math.pi + (offset + 50) * math.pi / 100;
+      final anchor = around(angle, radius + 7);
+      final normal = Offset(-math.sin(angle), math.cos(angle));
+      final tip = around(angle, radius - 13);
+      final marker = Path()
+        ..moveTo(anchor.dx + normal.dx * 7, anchor.dy + normal.dy * 7)
+        ..lineTo(anchor.dx - normal.dx * 7, anchor.dy - normal.dy * 7)
+        ..lineTo(tip.dx, tip.dy)
+        ..close();
+      canvas.drawPath(
+          marker, Paint()..color = tuned ? tunerSuccess : tunerNeon);
+    }
 
     final center = Offset(cx, size.height * .49);
     final r = math.min(size.width * .320, size.height * .31);
     final bounds = Rect.fromCircle(center: center, radius: r * 1.25);
-    final warm = pointer > 5 ? tunerWarm : const Color(0xffd48aff);
+    final warm = (pointer ?? 0) > 5 ? tunerWarm : const Color(0xffd48aff);
     final pulseAge = pulseAt == null ? 2.0 : t - pulseAt!.inMilliseconds / 1000;
-    final pulse = pulseAge >= 0 && pulseAge < .65
-        ? math.sin(math.pi * pulseAge / .65)
+    final pulse = pulseAge >= 0 && pulseAge < 1.1
+        ? math.sin(math.pi * pulseAge / 1.1)
         : 0.0;
     Path contour(double phase, double scale) {
       final path = Path();
@@ -142,7 +148,7 @@ class _TunerPainter extends CustomPainter {
         final rr = r *
             scale *
             (1 + wave + .058 * level + .024 * math.sin(t * 1.5) + .042 * pulse);
-        final bias = math.cos(a) * pointer / 50;
+        final bias = math.cos(a) * (pointer ?? 0) / 50;
         final p = center +
             Offset(
               math.cos(a) * rr * (1.04 + .085 * bias),
@@ -198,12 +204,22 @@ class _TunerPainter extends CustomPainter {
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
     }
     canvas.restore();
+    if (tuned || pulse > 0) {
+      canvas.drawPath(
+          primary,
+          Paint()
+            ..color = tunerSuccess.withValues(alpha: (.52 + .42 * pulse))
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 7 + 13 * pulse
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
+    }
     canvas.drawPath(
         primary,
         Paint()
-          ..shader = shader
+          ..shader = tuned ? null : shader
+          ..color = tuned ? tunerSuccess : Colors.white
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.1 + level * .7 + pulse);
+          ..strokeWidth = 2.1 + level * .7 + 2 * pulse);
 
     final waveY = size.height * .90;
     final step = size.width * .64 / 28;

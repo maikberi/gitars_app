@@ -2,6 +2,7 @@ import 'package:html/dom.dart';
 
 import '../models/artist.dart';
 import '../models/song.dart';
+import '../models/chord_notation.dart';
 import 'lyrics_service.dart';
 
 /// Чистый Dart-парсинг разметки amdm.ru — без Flutter-зависимостей.
@@ -232,10 +233,7 @@ class AmdmParser {
     if (container == null || container.text.trim().isEmpty) return null;
 
     final rawLines = _htmlToLines(container.innerHtml);
-    return rawLines
-        .map((text) =>
-            SongLine(text: text, isChordLine: _looksLikeChordLine(text)))
-        .toList();
+    return rawLines.expand(SongLine.parse).toList();
   }
 
   static List<String> chordRows(Document doc) {
@@ -245,7 +243,7 @@ class AmdmParser {
       final row = line.text
           .trim()
           .split(RegExp(r'\s+'))
-          .where(_chordToken.hasMatch)
+          .where(ChordNotation.token.hasMatch)
           .join('  ');
       if (row.isNotEmpty) rows.add(row);
     }
@@ -265,7 +263,7 @@ class AmdmParser {
       final chords = row.text
           .trim()
           .split(RegExp(r'\s+'))
-          .where(_chordToken.hasMatch)
+          .where(ChordNotation.token.hasMatch)
           .join('  ');
       if (chords.isEmpty) continue;
       if (result[key] != null && result[key] != chords) ambiguous.add(key);
@@ -294,21 +292,6 @@ class AmdmParser {
         .replaceAll('&gt;', '>')
         .replaceAll('&quot;', '"')
         .replaceAll('&#39;', "'");
-  }
-
-  // Хвост вида "(V)"/"(VII)" — позиция баррэ, которую amdm.ru добавляет
-  // к части аккордов (A(V), B(VII) и т.п.).
-  static final RegExp _chordToken = RegExp(
-    r'^[A-H](#|b)?(m|maj|min|sus|dim|aug|add)?[0-9]*(/[A-H](#|b)?)?(\([IVXivx0-9]+\))?$',
-  );
-
-  static bool _looksLikeChordLine(String line) {
-    final trimmed = line.trim();
-    if (trimmed.isEmpty) return false;
-    final tokens = trimmed.split(RegExp(r'\s+'));
-    if (tokens.isEmpty) return false;
-    final chordTokens = tokens.where((t) => _chordToken.hasMatch(t)).length;
-    return chordTokens >= (tokens.length / 2).ceil();
   }
 
   static String? _resolve(String? maybeRelative) {

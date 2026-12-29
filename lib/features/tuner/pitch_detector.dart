@@ -64,7 +64,7 @@ class PitchDetector {
   }
 
   Future<void> _start() async {
-    if (!await hasPermission()) {
+    if (!kIsWeb && !await hasPermission()) {
       throw StateError('Нет разрешения на использование микрофона');
     }
     final stream = await _recorder.startStream(
@@ -72,6 +72,9 @@ class PitchDetector {
         encoder: AudioEncoder.pcm16bits,
         sampleRate: sampleRate,
         numChannels: 1,
+        autoGain: false,
+        echoCancel: false,
+        noiseSuppress: false,
       ),
     );
     if (!_disposed) _subscription = stream.listen(_onAudioChunk);
