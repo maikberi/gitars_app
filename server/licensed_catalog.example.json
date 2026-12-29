@@ -1,0 +1,24 @@
+{
+  "songs": [
+    {
+      "id": "test-record-1",
+      "title": "Учебный пример (не песня)",
+      "artist": "Тест",
+      "rights": "owned",
+      "collections": [
+        "Упражнения"
+      ],
+      "featured": true,
+      "lines": [
+        {
+          "text": "C",
+          "chord": true
+        },
+        {
+          "text": "Это синтетическая строка для проверки интерфейса.",
+          "chord": false
+        }
+      ]
+    }
+  ]
+}

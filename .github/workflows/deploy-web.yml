@@ -27,19 +27,20 @@ jobs:
           channel: stable
       - run: flutter pub get
       - uses: actions/cache@v4
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && vars.LICENSED_SONG_API_URL == ''
         with:
           path: .song-cache
           key: song-parts-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: song-parts-v1-
       - name: Build browsing catalog from amdm.ru (server-side, no CORS)
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && vars.LICENSED_SONG_API_URL == ''
         run: dart run tool/build_catalog.dart
-      - run: flutter build web --release --base-href /gitars_app/ --dart-define="SONG_API_URL=$SONG_API_URL"
+      - run: flutter build web --release --base-href /gitars_app/ --dart-define="SONG_API_URL=$SONG_API_URL" --dart-define="LICENSED_SONG_API_URL=$LICENSED_SONG_API_URL"
         env:
+          LICENSED_SONG_API_URL: ${{ vars.LICENSED_SONG_API_URL }}
           SONG_API_URL: ${{ vars.SONG_API_URL || 'https://gitars-app.onrender.com/song' }}
       - name: Restore the latest published catalog for app releases
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && vars.LICENSED_SONG_API_URL == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

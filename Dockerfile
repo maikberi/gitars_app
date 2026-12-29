@@ -2,7 +2,7 @@ FROM dart:stable AS build
 WORKDIR /app/server
 COPY server/pubspec.yaml .
 RUN dart pub get
-COPY server/song_api.dart .
+COPY server/song_api.dart server/licensed_catalog.dart ./
 COPY lib /app/lib
 RUN dart compile exe song_api.dart -o /app/song-api
 

@@ -6,9 +6,12 @@ import 'package:html/parser.dart' as html;
 import 'package:htt' 'p/http.dart' as http;
 
 import '../lib/data/services/amdm_parser.dart';
+import 'licensed_catalog.dart';
 
 class SongApi {
-  SongApi(this.client, {required this.allowedOrigin});
+  SongApi(this.client, {required this.allowedOrigin, this.licensedCatalog});
+
+  final LicensedCatalog? licensedCatalog;
 
   final http.Client client;
   final String allowedOrigin;
@@ -37,6 +40,14 @@ class SongApi {
         response.statusCode = HttpStatus.methodNotAllowed;
       } else if (request.uri.path == '/health') {
         response.write('{"ok":true}');
+      } else if (request.uri.path.startsWith('/licensed/')) {
+        final catalog = licensedCatalog;
+        if (catalog == null) {
+          response.statusCode = HttpStatus.serviceUnavailable;
+          response.write('{"error":"licensed_catalog_not_configured"}');
+        } else {
+          catalog.handle(request);
+        }
       } else if (request.uri.path == '/song') {
         final requested = request.uri.queryParameters['path'];
         if (requested == null || !_songPath.hasMatch(requested)) {
@@ -122,6 +133,7 @@ Future<void> main() async {
   final client = http.Client();
   final api = SongApi(
     client,
+    licensedCatalog: await LicensedCatalog.fromEnvironment(),
     allowedOrigin:
         Platform.environment['WEB_ORIGIN'] ?? 'https://maikberi.github.io',
   );
