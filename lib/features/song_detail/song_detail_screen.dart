@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -30,13 +31,18 @@ class SongDetailScreen extends StatefulWidget {
   State<SongDetailScreen> createState() => _SongDetailScreenState();
 }
 
-class _SongDetailScreenState extends State<SongDetailScreen> {
+class _SongDetailScreenState extends State<SongDetailScreen>
+    with SingleTickerProviderStateMixin {
   late Stream<SongDetails> _stream;
   SongDetails? _latestDetails;
   final _scrollController = ScrollController();
   int _semitones = 0;
   bool _autoScroll = false;
-  Timer? _autoScrollTimer;
+  late final Ticker _scrollTicker = createTicker(_advanceScroll);
+  final _scrollClock = Stopwatch()..start();
+  final _touchPointers = <int>{};
+  Duration _resumeAfter = Duration.zero;
+  Duration? _lastFrame;
 
   @override
   void initState() {
@@ -82,25 +88,56 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   }
 
   void _toggleAutoScroll(bool value) {
+    if (_autoScroll == value) return;
     setState(() => _autoScroll = value);
-    _autoScrollTimer?.cancel();
+    _lastFrame = null;
     if (value) {
-      _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 25), (_) {
-        if (!_scrollController.hasClients) return;
-        final next = _scrollController.offset + _scrollSpeeds[_speedIndex] / 40;
-        if (next >= _scrollController.position.maxScrollExtent) {
-          _autoScrollTimer?.cancel();
-          setState(() => _autoScroll = false);
-          return;
-        }
-        _scrollController.jumpTo(next);
-      });
+      _scrollTicker.start();
+    } else {
+      _scrollTicker.stop();
     }
+  }
+
+  void _deferAutoScroll() {
+    _resumeAfter = _scrollClock.elapsed + const Duration(milliseconds: 150);
+  }
+
+  void _releasePointer(int pointer) {
+    _touchPointers.remove(pointer);
+    _deferAutoScroll();
+  }
+
+  void _advanceScroll(Duration elapsed) {
+    final previous = _lastFrame;
+    _lastFrame = elapsed;
+    if (previous == null ||
+        !_scrollController.hasClients ||
+        _touchPointers.isNotEmpty ||
+        _scrollClock.elapsed < _resumeAfter ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+
+    final position = _scrollController.position;
+    if (!position.hasContentDimensions ||
+        position.isScrollingNotifier.value ||
+        position.outOfRange) {
+      return;
+    }
+
+    // A delayed frame should never catch up by jumping down the page.
+    final delta = (elapsed - previous).inMicroseconds.clamp(0, 50000);
+    final next =
+        (position.pixels + _scrollSpeeds[_speedIndex] * delta / 1000000)
+            .clamp(position.minScrollExtent, position.maxScrollExtent)
+            .toDouble();
+    if (next != position.pixels) _scrollController.jumpTo(next);
+    if (next >= position.maxScrollExtent) _toggleAutoScroll(false);
   }
 
   @override
   void dispose() {
-    _autoScrollTimer?.cancel();
+    _scrollTicker.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -212,19 +249,17 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
               ),
             ),
           ),
-          if (_autoScroll) ...[
-            const Divider(height: 1, color: AppColors.divider),
-            _SongControlRow(
-              label: 'Скорость',
-              value: '${_speedIndex + 1}',
-              decreaseLabel: 'Замедлить прокрутку',
-              increaseLabel: 'Ускорить прокрутку',
-              onDecrease: _speedIndex == 0 ? null : () => _changeSpeed(-1),
-              onIncrease: _speedIndex == _scrollSpeeds.length - 1
-                  ? null
-                  : () => _changeSpeed(1),
-            ),
-          ],
+          const Divider(height: 1, color: AppColors.divider),
+          _SongControlRow(
+            label: 'Скорость',
+            value: '${_speedIndex + 1}',
+            decreaseLabel: 'Замедлить прокрутку',
+            increaseLabel: 'Ускорить прокрутку',
+            onDecrease: _speedIndex == 0 ? null : () => _changeSpeed(-1),
+            onIncrease: _speedIndex == _scrollSpeeds.length - 1
+                ? null
+                : () => _changeSpeed(1),
+          ),
         ],
       ),
     );
@@ -336,7 +371,18 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                   Expanded(
                     child: SizedBox(
                       width: double.infinity,
-                      child: SingleChildScrollView(
+                      child: Listener(
+                        onPointerDown: (event) =>
+                            _touchPointers.add(event.pointer),
+                        onPointerUp: (event) => _releasePointer(event.pointer),
+                        onPointerCancel: (event) =>
+                            _releasePointer(event.pointer),
+                        onPointerSignal: (_) => _deferAutoScroll(),
+                        onPointerPanZoomStart: (event) =>
+                            _touchPointers.add(event.pointer),
+                        onPointerPanZoomEnd: (event) =>
+                            _releasePointer(event.pointer),
+                        child: SingleChildScrollView(
                           controller: _scrollController,
                           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                           child: Column(
@@ -362,7 +408,9 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                               return Text(text.isEmpty ? ' ' : text,
                                   style: style);
                             }).toList(),
-                          )),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
