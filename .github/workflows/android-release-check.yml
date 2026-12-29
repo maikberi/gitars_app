@@ -5,6 +5,8 @@ on:
     paths:
       - 'android/**'
       - 'lib/**'
+      - 'server/**'
+      - 'Dockerfile'
       - 'test/authorized_song_loading_test.dart'
       - 'build-rustore.ps1'
       - 'pubspec.yaml'
@@ -35,6 +37,12 @@ jobs:
         run: |
           flutter --version
           flutter pub get
+      - name: Test licensed HTTP catalog (loopback, synthetic records)
+        working-directory: server
+        run: |
+          dart pub get
+          dart run licensed_catalog_smoke_test.dart
+          dart compile exe song_api.dart -o "$RUNNER_TEMP/iskra-song-api"
       - name: Test authorized catalog and incomplete cache
         run: flutter test test/authorized_song_loading_test.dart
       - name: Save resolved dependency lockfile

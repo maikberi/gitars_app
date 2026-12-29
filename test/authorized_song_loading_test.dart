@@ -103,6 +103,31 @@ void main() {
     repository.dispose();
   });
 
+  test('licensed catalog uses a common index, local search, no legacy calls', () async {
+    final legacy = NoLegacyCalls();
+    final client = MockClient((r) async {
+      expect(r.url.path, '/licensed/catalog');
+      return http.Response(jsonEncode({
+        'artists': [{'name': 'Test', 'songsLink': 'licensed:/artist/Test'}],
+        'collections': [{'title': 'Exercises', 'link': 'licensed:/collection/Exercises'}],
+        'songs': [{'id': 'demo-1', 'title': 'Synthetic example',
+          'artist': 'Test', 'link': 'licensed:/song/demo-1'}],
+        'bySourceLink': {'licensed:/collection/Exercises': ['demo-1'], 'popular': ['demo-1']},
+      }), 200);
+    });
+    final repository = SongsRepository(api: legacy, httpClient: client,
+      licensedSongEndpoint: Uri.parse('https://catalog.example.invalid/licensed/song'));
+    final home = await repository.fetchHomeSnapshot();
+    expect(home.songs.single.id, 'demo-1');
+    expect(home.collections.single.title, 'Exercises');
+    expect((await repository.fetchSongsPage(page: 1, query: 'Synthetic')).single.id, 'demo-1');
+    expect(await repository.fetchSongsPage(page: 1, query: 'unknown'), isEmpty);
+    expect((await repository.fetchSongsFromLink('licensed:/collection/Exercises')).single.id, 'demo-1');
+    expect(await repository.fetchSongsFromLink('licensed:/collection/missing'), isEmpty);
+    expect(legacy.calls, 0);
+    repository.dispose();
+  });
+
   test('unsafe endpoint fails without making a request', () async {
     final client = MockClient((_) async => throw StateError('Network used'));
     final api = LicensedSongApiClient(client,

@@ -72,8 +72,12 @@ class SongsRepository {
 
   static const _publishedCatalog =
       'https://maikberi.github.io/gitars_app/data/catalog.json';
-  Uri get _catalogUri =>
-      Uri.parse(kIsWeb ? 'data/catalog.json' : _publishedCatalog);
+  bool get _licensedMode => _licensedSongEndpoint != null;
+  Uri get _catalogUri {
+    final endpoint = _licensedSongEndpoint;
+    if (endpoint != null) return endpoint.resolve('catalog');
+    return Uri.parse(kIsWeb ? 'data/catalog.json' : _publishedCatalog);
+  }
 
   String? _catalogImage(Object? value) {
     if (value is! String || value.isEmpty) return null;
@@ -108,21 +112,37 @@ class SongsRepository {
     return _catalogFuture ??= _fetchCatalog().then((value) {
       if (value == null) _catalogFuture = null;
       return value;
+    }, onError: (Object error, StackTrace stack) {
+      _catalogFuture = null;
+      Error.throwWithStackTrace(error, stack);
     });
   }
 
   Future<_WebCatalog?> _fetchCatalog({bool refresh = false}) async {
     try {
+      final endpoint = _licensedSongEndpoint;
+      if (endpoint != null && (endpoint.scheme != 'https' ||
+          endpoint.host.isEmpty || endpoint.userInfo.isNotEmpty || endpoint.hasFragment)) {
+        throw const LicensedSongApiException('Неверный адрес каталога песен');
+      }
       final response = await _httpClient
           .get(_catalogUri.replace(
               queryParameters: refresh
                   ? {'v': DateTime.now().millisecondsSinceEpoch.toString()}
                   : null))
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) return null;
+      if (response.statusCode != 200) {
+        if (_licensedMode) {
+          throw LicensedSongApiException('Каталог недоступен: HTTP ${response.statusCode}');
+        }
+        return null;
+      }
 
       final json =
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      if (_licensedMode && json['songs'] is! List) {
+        throw const LicensedSongApiException('Каталог вернул неверный формат');
+      }
       Iterable<Map<String, dynamic>> rows(String key) =>
           (json[key] as List? ?? const []).whereType<Map<String, dynamic>>();
       final artists = [
@@ -134,7 +154,7 @@ class SongsRepository {
                   songsLink: link,
                   imageUrl: _catalogImage(row['imageUrl'])),
       ];
-      final collections = displayThemeCollections([
+      final rawCollections = [
         for (final row in rows('collections'))
           if (row['title'] case final String title)
             if (row['link'] case final String link)
@@ -142,7 +162,8 @@ class SongsRepository {
                   title: title,
                   link: link,
                   imageUrl: _catalogImage(row['imageUrl'])),
-      ]);
+      ];
+      final collections = _licensedMode ? rawCollections : displayThemeCollections(rawCollections);
       final artistImages = {
         for (final artist in artists) artist.name: artist.imageUrl
       };
@@ -175,7 +196,7 @@ class SongsRepository {
                       _catalogImage(row['imageUrl']),
                 ));
       }
-      if (byId.isEmpty) return null;
+      if (byId.isEmpty && !_licensedMode) return null;
       Map<String, List<String>> stringLists(String key) => {
             for (final entry in (json[key] as Map? ?? const {}).entries)
               if (entry.key is String && entry.value is List)
@@ -203,7 +224,12 @@ class SongsRepository {
         bySourceLink: bySourceLink,
         byId: byId,
       );
+    } on LicensedSongApiException {
+      rethrow;
     } catch (_) {
+      if (_licensedMode) {
+        throw const LicensedSongApiException('Не удалось загрузить каталог песен');
+      }
       return null;
     }
   }
@@ -264,7 +290,7 @@ class SongsRepository {
       if (page > 1) return const [];
       if (query == null || query.trim().isEmpty) return catalog.songs;
       final hits = searchSongs(catalog.songs, query);
-      if (hits.isNotEmpty || query.trim().length < 3) return hits;
+      if (_licensedMode || hits.isNotEmpty || query.trim().length < 3) return hits;
       // Запросы вне каталога можно найти через живой поиск.
       try {
         return await _api.fetchSongsPage(page: 1, query: query.trim());
@@ -281,7 +307,7 @@ class SongsRepository {
     final catalog = await _loadCatalog();
     if (catalog != null) {
       final ids = catalog.bySourceLink[link];
-      if (ids != null) {
+      if (ids != null || _licensedMode) {
         return catalog.section(link);
       }
     }
