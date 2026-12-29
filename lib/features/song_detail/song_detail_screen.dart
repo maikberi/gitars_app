@@ -203,27 +203,12 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
             onIncrease: () => setState(() => _semitones++),
             trailing: Tooltip(
               message: 'Автопрокрутка',
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Icon(
-                    Icons.vertical_align_bottom_rounded,
-                    size: 18,
-                    color: _autoScroll
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
-                  ),
-                  const SizedBox(width: 2),
-                  Expanded(
-                    child: Switch(
-                      value: _autoScroll,
-                      activeThumbColor: AppColors.primary,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: EdgeInsets.zero,
-                      onChanged: _toggleAutoScroll,
-                    ),
-                  ),
-                ],
+              child: Switch(
+                value: _autoScroll,
+                activeThumbColor: AppColors.primary,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: EdgeInsets.zero,
+                onChanged: _toggleAutoScroll,
               ),
             ),
           ),
@@ -456,7 +441,7 @@ class _SongControlRow extends StatelessWidget {
               _button(
                   Icons.add_circle_outline_rounded, increaseLabel, onIncrease),
             ],
-            SizedBox(width: 76, child: trailing),
+            SizedBox(width: 60, child: trailing),
           ],
         ),
       );
