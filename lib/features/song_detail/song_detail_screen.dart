@@ -181,7 +181,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   Widget _songControls({required bool hasChords, required bool loadingChords}) {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
         color: AppColors.surface.withValues(alpha: .72),
         borderRadius: BorderRadius.circular(14),
