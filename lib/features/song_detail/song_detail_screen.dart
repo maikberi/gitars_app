@@ -214,11 +214,14 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                         : AppColors.textSecondary,
                   ),
                   const SizedBox(width: 2),
-                  Switch(
-                    value: _autoScroll,
-                    activeThumbColor: AppColors.primary,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    onChanged: _toggleAutoScroll,
+                  Expanded(
+                    child: Switch(
+                      value: _autoScroll,
+                      activeThumbColor: AppColors.primary,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: EdgeInsets.zero,
+                      onChanged: _toggleAutoScroll,
+                    ),
                   ),
                 ],
               ),
