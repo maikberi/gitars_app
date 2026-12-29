@@ -12,6 +12,7 @@ import '../services/chords_api_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/song_cache.dart';
 import '../services/song_api_client.dart';
+import '../services/licensed_song_api_client.dart';
 
 /// Данные для разделов Главного экрана за один заход.
 class HomeSnapshot {
@@ -57,9 +58,14 @@ class _WebCatalog {
 /// Единая точка доступа к данным о песнях, исполнителях и подборках.
 /// Экраны не знают, что за источник данных стоит за репозиторием.
 class SongsRepository {
-  SongsRepository({ChordsApiService? api, http.Client? httpClient})
+  SongsRepository({ChordsApiService? api, http.Client? httpClient,
+      Uri? licensedSongEndpoint})
       : _api = api ?? ChordsApiService(),
-        _httpClient = httpClient ?? http.Client();
+        _httpClient = httpClient ?? http.Client(),
+        _licensedSongEndpoint = licensedSongEndpoint ??
+            LicensedSongApiClient.configuredEndpoint;
+
+  final Uri? _licensedSongEndpoint;
 
   final ChordsApiService _api;
   final http.Client _httpClient;
@@ -295,47 +301,40 @@ class SongsRepository {
             (recent != null && _songQuality(recent) > _songQuality(pinned))
         ? recent
         : pinned;
-    if (cached != null) {
+    if (cached != null && cached.contentQuality > 0) {
       yield cached;
-      if (cached.chordsUsed.isNotEmpty && !cached.fromLyricsService) return;
+      if (cached.contentQuality == 4) return;
     }
-    final original = _api.fetchSongDetails(song).then((details) {
-      if (!details.lines.any((line) => line.text.trim().isNotEmpty)) {
-        throw ChordsApiException('В подборе нет текста или аккордов');
-      }
-      return details;
-    });
-    if (!kIsWeb) {
-      try {
-        final details = await original;
-        if (cached == null || _songQuality(details) > _songQuality(cached)) {
-          _remember(details);
-          yield details;
+
+    final endpoint = _licensedSongEndpoint;
+    final sources = <Future<SongDetails?>>[];
+    if (endpoint != null) {
+      // A configured, authorized catalog is the same on every platform.
+      // Do not fall back to unrelated providers when it is configured.
+      sources.add(LicensedSongApiClient(_httpClient, endpoint).fetch(song));
+    } else {
+      // Preserve existing behavior until an authorized catalog is configured.
+      sources.add(_api.fetchSongDetails(song));
+      if (kIsWeb) {
+        const apiUrl = String.fromEnvironment('SONG_API_URL');
+        final webEndpoint = Uri.tryParse(apiUrl);
+        if (webEndpoint != null &&
+            webEndpoint.scheme == 'https' &&
+            webEndpoint.host.isNotEmpty) {
+          sources.add(SongApiClient(_httpClient, webEndpoint).fetch(song));
         }
-      } catch (_) {
-        if (cached == null) rethrow;
+        sources.add(LyricsService(_httpClient)
+            .find(song, _anchors[song.id] ?? const {})
+            .then((lines) => lines == null
+                ? null
+                : SongDetails(
+                    summary: song, lines: lines, fromLyricsService: true)));
       }
-      return;
     }
-    final lyrics = LyricsService(_httpClient)
-        .find(song, _anchors[song.id] ?? const {})
-        .then((lines) => lines == null
-            ? null
-            : SongDetails(
-                summary: song, lines: lines, fromLyricsService: true));
-    const apiUrl = String.fromEnvironment('SONG_API_URL');
-    final endpoint = Uri.tryParse(apiUrl);
-    yield* bestSong([
-      if (endpoint != null &&
-          endpoint.scheme == 'https' &&
-          endpoint.host.isNotEmpty)
-        SongApiClient(_httpClient, endpoint).fetch(song),
-      original,
-      lyrics,
-    ], cached: cached)
-        .map((song) {
-      _remember(song);
-      return song;
+
+    yield* bestSong(sources, cached: cached).map((details) {
+      _remember(details);
+      return details;
     });
   }
 
@@ -350,38 +349,39 @@ class SongsRepository {
       {SongDetails? cached}) {
     final stream = StreamController<SongDetails>();
     if (sources.isEmpty)
-      return cached == null
+      return cached == null || cached.contentQuality == 0
           ? Stream.error(ChordsApiException('Текст недоступен'))
           : const Stream.empty();
     var pending = sources.length;
     var score = cached == null ? 0 : _songQuality(cached);
-    void accept(SongDetails? value) {
+    Object? reportedError;
+    void accept(SongDetails? value, [Object? error]) {
+      if (error is LicensedSongApiException || error is ChordsApiException) {
+        reportedError = error;
+      }
       if (stream.isClosed) return;
-      if (value != null &&
-          value.lines.any((l) => !l.isChordLine && l.text.trim().isNotEmpty)) {
+      if (value != null) {
         final valueRank = _songQuality(value);
         if (valueRank > score) {
           stream.add(value);
           score = valueRank;
         }
       }
-      if (--pending == 0 || score == 3) {
-        if (score == 0) stream.addError(ChordsApiException('Текст недоступен'));
+      if (--pending == 0 || score == 4) {
+        if (score == 0) {
+          stream.addError(reportedError ?? ChordsApiException('Текст недоступен'));
+        }
         stream.close();
       }
     }
 
     for (final source in sources) {
-      source.then(accept, onError: (_) => accept(null));
+      source.then(accept, onError: (Object error) => accept(null, error));
     }
     return stream.stream;
   }
 
-  static int _songQuality(SongDetails value) => value.chordsUsed.isEmpty
-      ? 1
-      : value.fromLyricsService
-          ? 2
-          : 3;
+  static int _songQuality(SongDetails value) => value.contentQuality;
 
   void dispose() {
     _api.dispose();

@@ -1,5 +1,6 @@
 # Run locally in PowerShell from the repository. No keys or passwords are committed.
-param([string]$KeyStore = (Join-Path $HOME '.gitars-release/gitars-release.p12'))
+param([string]$KeyStore = (Join-Path $HOME '.gitars-release/gitars-release.p12'),
+      [string]$LicensedSongApiUrl = $env:LICENSED_SONG_API_URL)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -38,7 +39,9 @@ try {
 
     & flutter pub get
     if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed.' }
-    & flutter build apk --release
+    $buildArgs = @('build', 'apk', '--release')
+    if ($LicensedSongApiUrl) { $buildArgs += "--dart-define=LICENSED_SONG_API_URL=$LicensedSongApiUrl" }
+    & flutter @buildArgs
     if ($LASTEXITCODE -ne 0) { throw 'Android release build failed.' }
 
     $apk = Join-Path $PSScriptRoot 'build/app/outputs/flutter-apk/app-release.apk'

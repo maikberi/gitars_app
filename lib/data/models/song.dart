@@ -99,6 +99,21 @@ class SongDetails {
         return [line];
       });
 
+  /// An incomplete chord preview must never be treated as a full song.
+  bool get hasText => lines.any((line) {
+        final body = ChordNotation.splitRow(line.text).body.trim();
+        return !line.isChordLine &&
+            body.isNotEmpty &&
+            !ChordNotation.isChordRow(body);
+      });
+
+  int get contentQuality {
+    final hasChords = chordsUsed.isNotEmpty;
+    if (!hasText) return hasChords ? 1 : 0;
+    if (!hasChords) return 2;
+    return fromLyricsService ? 3 : 4;
+  }
+
   /// Уникальные аккорды, встречающиеся в песне, в порядке появления.
   List<String> get chordsUsed {
     final seen = <String>{};

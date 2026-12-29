@@ -42,9 +42,7 @@ class SongCache {
   Future<void> pin(SongDetails song, {required bool Function() isFavorite}) {
     return _writes = _writes.then((_) async {
       try {
-        if (!song.lines
-            .any((line) => !line.isChordLine && line.text.trim().isNotEmpty))
-          return;
+        if (!song.hasText) return;
         final current = await read(song.summary, pinned: true);
         if (current != null && _quality(current) > _quality(song)) return;
         final prefs = await SharedPreferences.getInstance();
@@ -56,11 +54,7 @@ class SongCache {
     });
   }
 
-  int _quality(SongDetails song) => song.chordsUsed.isEmpty
-      ? 1
-      : song.fromLyricsService
-          ? 2
-          : 3;
+  int _quality(SongDetails song) => song.contentQuality;
 
   Future<void> unpin(SongSummary song) {
     return _writes = _writes.then((_) async {

@@ -14,6 +14,8 @@ import '../../data/models/chord_notation.dart';
 import '../../data/models/song.dart';
 import '../../data/repositories/songs_repository.dart';
 import '../../data/services/favorites_store.dart';
+import '../../data/services/chords_api_service.dart';
+import '../../data/services/licensed_song_api_client.dart';
 import '../../data/services/profile_store.dart';
 import 'chord_transposer.dart';
 
@@ -273,7 +275,14 @@ class _SongDetailScreenState extends State<SongDetailScreen>
     return StreamBuilder<SongDetails>(
       stream: _stream,
       builder: (context, snapshot) {
-        final waiting = snapshot.connectionState == ConnectionState.waiting;
+        final waiting = snapshot.connectionState == ConnectionState.waiting ||
+            snapshot.connectionState == ConnectionState.active;
+        final error = snapshot.error;
+        final errorMessage = error is LicensedSongApiException
+            ? error.message
+            : error is ChordsApiException
+                ? error.message
+                : 'Не удалось открыть песню. Повторите попытку.';
         final backup = widget.repository.chordPreview(widget.song);
         final details = snapshot.data ?? backup;
         final chords = {
@@ -339,14 +348,13 @@ class _SongDetailScreenState extends State<SongDetailScreen>
                   else
                     ErrorView(
                         height: 180,
-                        message:
-                            'Не удалось открыть песню. Проверьте интернет и попробуйте ещё раз. Если ошибка повторится, у этой версии может не быть текста и аккордов.',
+                        message: errorMessage,
                         onRetry: _reload),
                 ])));
               }
               return Column(
                 children: [
-                  if (snapshot.data == null) ...[
+                  if (!details.hasText) ...[
                     if (waiting) const LinearProgressIndicator(minHeight: 2),
                     Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -355,7 +363,9 @@ class _SongDetailScreenState extends State<SongDetailScreen>
                               child: Text(
                                   waiting
                                       ? 'Загружаем текст…'
-                                      : 'Текст недоступен. Показаны аккорды.',
+                                      : snapshot.hasError
+                                          ? '$errorMessage. Показаны аккорды.'
+                                          : 'Текст недоступен. Показаны аккорды.',
                                   style: const TextStyle(
                                       color: AppColors.textSecondary))),
                           if (!waiting)

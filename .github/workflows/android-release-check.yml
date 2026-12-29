@@ -4,6 +4,8 @@ on:
     branches: ['release/rustore-android']
     paths:
       - 'android/**'
+      - 'lib/**'
+      - 'test/authorized_song_loading_test.dart'
       - 'build-rustore.ps1'
       - 'pubspec.yaml'
       - 'pubspec.lock'
@@ -33,6 +35,8 @@ jobs:
         run: |
           flutter --version
           flutter pub get
+      - name: Test authorized catalog and incomplete cache
+        run: flutter test test/authorized_song_loading_test.dart
       - name: Save resolved dependency lockfile
         uses: actions/upload-artifact@v4
         with:
@@ -41,12 +45,18 @@ jobs:
           retention-days: 3
       - name: Build with disposable test certificate
         shell: bash
+        env:
+          LICENSED_SONG_API_URL: ${{ vars.LICENSED_SONG_API_URL }}
         run: |
           export GITARS_KEYSTORE="$RUNNER_TEMP/gitars-smoke-test.p12"
           export GITARS_KEY_ALIAS="guitar-release"
           export GITARS_SIGNING_PASSWORD="ci-only-not-a-production-key"
           keytool -genkeypair -keystore "$GITARS_KEYSTORE" -storetype PKCS12 -alias "$GITARS_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=CI Test Only' -storepass "$GITARS_SIGNING_PASSWORD" -keypass "$GITARS_SIGNING_PASSWORD"
-          flutter build apk --release
+          args=()
+          if [[ -n "$LICENSED_SONG_API_URL" ]]; then
+            args+=("--dart-define=LICENSED_SONG_API_URL=$LICENSED_SONG_API_URL")
+          fi
+          flutter build apk --release "${args[@]}"
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
           SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
