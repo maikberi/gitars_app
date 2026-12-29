@@ -7,7 +7,9 @@ import '../../data/services/favorites_store.dart';
 import '../premium/premium_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.onFavoritesTap});
+
+  final VoidCallback? onFavoritesTap;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +58,7 @@ class ProfileScreen extends StatelessWidget {
             icon: Icons.favorite_border,
             label: 'Избранное',
             trailingText: '${favorites.count}',
-            onTap: () {},
+            onTap: onFavoritesTap,
           ),
           const _MenuTile(icon: Icons.history_rounded, label: 'История просмотров'),
           const _MenuTile(icon: Icons.settings_outlined, label: 'Настройки'),

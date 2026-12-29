@@ -41,7 +41,7 @@ class _SongsScreenState extends State<SongsScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    _loadMore(reset: true);
+    if (!_favoritesOnly) _loadMore(reset: true);
   }
 
   @override
@@ -105,6 +105,7 @@ class _SongsScreenState extends State<SongsScreen> {
     });
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
     _query = value.trim().isEmpty ? null : value.trim();
+    if (_favoritesOnly) return;
     if (submit || _query == null) {
       _loadMore(reset: true);
     } else {
@@ -163,13 +164,20 @@ class _SongsScreenState extends State<SongsScreen> {
                 ChoiceChip(
                   label: const Text('Все'),
                   selected: !_favoritesOnly,
-                  onSelected: (_) => setState(() => _favoritesOnly = false),
+                  onSelected: (_) {
+                    if (!_favoritesOnly) return;
+                    setState(() => _favoritesOnly = false);
+                    _loadMore(reset: true);
+                  },
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
                   label: const Text('Избранное'),
                   selected: _favoritesOnly,
-                  onSelected: (_) => setState(() => _favoritesOnly = true),
+                  onSelected: (_) {
+                    _debounce?.cancel();
+                    setState(() => _favoritesOnly = true);
+                  },
                 ),
               ],
             ),

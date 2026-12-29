@@ -44,8 +44,17 @@ class _RootShellState extends State<RootShell> {
     SongsScreen(repository: _repository),
     const SizedBox.shrink(),
     const ChordsScreen(),
-    const ProfileScreen(),
+    ProfileScreen(onFavoritesTap: _openFavorites),
   ];
+
+  void _openFavorites() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: const Text('Избранное')),
+        body: SongsScreen(repository: _repository, favoritesOnly: true),
+      ),
+    ));
+  }
 
   static const _destinations = [
     NavigationDestination(
