@@ -5,6 +5,8 @@ on:
     paths:
       - 'android/**'
       - 'build-rustore.ps1'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
       - '.github/workflows/android-release-check.yml'
   workflow_dispatch:
 permissions:
@@ -31,6 +33,12 @@ jobs:
         run: |
           flutter --version
           flutter pub get
+      - name: Save resolved dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-resolved-lock
+          path: pubspec.lock
+          retention-days: 3
       - name: Build with disposable test certificate
         shell: bash
         run: |
