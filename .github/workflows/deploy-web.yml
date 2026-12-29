@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -26,12 +27,24 @@ jobs:
           channel: stable
       - run: flutter pub get
       - uses: actions/cache@v4
+        if: github.event_name != 'push'
         with:
           path: .song-cache
           key: song-parts-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: song-parts-v1-
       - name: Build browsing catalog from amdm.ru (server-side, no CORS)
+        if: github.event_name != 'push'
         run: dart run tool/build_catalog.dart
+      - name: Restore the latest published catalog for app releases
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source_run=$(gh run list --workflow deploy-web.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          archive_dir=$(mktemp -d)
+          gh run download "$source_run" --name github-pages --dir "$archive_dir"
+          tar -xf "$archive_dir/artifact.tar" -C build/web ./data
+          test -s build/web/data/catalog.json
       - run: flutter build web --release --base-href /gitars_app/ --dart-define="SONG_API_URL=$SONG_API_URL"
         env:
           SONG_API_URL: ${{ vars.SONG_API_URL || 'https://gitars-app.onrender.com/song' }}
