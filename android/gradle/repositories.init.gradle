@@ -1,0 +1,9 @@
+// Repository fallback for Gradle plugin dependencies, including Flutter's included build.
+// Only used by the Android smoke test or if explicitly installed for a local build.
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        mavenCentral()
+        google()
+        gradlePluginPortal()
+    }
+}

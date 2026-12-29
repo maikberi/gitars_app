@@ -21,8 +21,12 @@ jobs:
           java-version: '17'
       - name: Install Flutter stable
         run: |
-          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          git clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Configure Gradle plugin repositories
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp android/gradle/repositories.init.gradle "$HOME/.gradle/init.d/iskra-repositories.gradle"
       - name: Resolve Android dependencies
         run: |
           flutter --version
