@@ -14,52 +14,48 @@ class ChordCard extends StatelessWidget {
   final String name;
   final VoidCallback? onTap;
 
-  String get _assetPath => 'lib/acords/$name.png';
+  static Future<void> showFingering(BuildContext context, String name) {
+    final shape = ChordShape.lookup(name);
+    return showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              Text(name,
+                  style: const TextStyle(
+                      fontSize: 30, fontWeight: FontWeight.bold)),
+              SizedBox(
+                height: 264,
+                width: double.infinity,
+                child: _chordArtwork(name, shape),
+              ),
+              if (shape != null) ...[
+                const Text('6-я струна слева · 1-я справа'),
+                const Padding(
+                  padding: EdgeInsets.all(18),
+                  child: Text(
+                    'О Открытая     × Не играть\n1 — указательный, 2 — средний\n3 — безымянный, 4 — мизинец\nПолоска — баррэ, цифра слева — лад',
+                    textAlign: TextAlign.center,
+                    style:
+                        TextStyle(height: 1.6, color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final shape = ChordShape.lookup(name);
     return InkWell(
-      onTap: onTap ??
-          (shape == null
-              ? null
-              : () => showModalBottomSheet<void>(
-                    context: context,
-                    backgroundColor: AppColors.surface,
-                    showDragHandle: true,
-                    builder: (_) => SafeArea(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            Text(
-                              name,
-                              style: const TextStyle(
-                                fontSize: 30,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            SizedBox(
-                              height: 264,
-                              width: double.infinity,
-                              child: _diagram(shape),
-                            ),
-                            const Text('6-я струна слева · 1-я справа'),
-                            const Padding(
-                              padding: EdgeInsets.all(18),
-                              child: Text(
-                                'О Открытая     × Не играть\n1 — указательный, 2 — средний\n3 — безымянный, 4 — мизинец\nПолоска — баррэ, цифра слева — лад',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  height: 1.6,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  )),
+      onTap: onTap ?? () => showFingering(context, name),
       borderRadius: BorderRadius.circular(16),
       child: Container(
         decoration: BoxDecoration(
@@ -75,18 +71,7 @@ class ChordCard extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Expanded(
-              child: shape != null
-                  ? _diagram(shape)
-                  : SvgPicture.network(
-                      withCorsProxyIfWeb(SongsRepository.chordDiagramUrl(name)),
-                      fit: BoxFit.contain,
-                      placeholderBuilder: (_) =>
-                          _AssetFallback(assetPath: _assetPath),
-                      errorBuilder: (_, __, ___) =>
-                          _AssetFallback(assetPath: _assetPath),
-                    ),
-            ),
+            Expanded(child: _chordArtwork(name, shape)),
             const SizedBox(height: 2),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -104,6 +89,17 @@ class ChordCard extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget _chordArtwork(String name, ChordShape? shape) {
+  if (shape != null) return _diagram(shape);
+  final fallback = _AssetFallback(assetPath: 'lib/acords/$name.png');
+  return SvgPicture.network(
+    withCorsProxyIfWeb(SongsRepository.chordDiagramUrl(name)),
+    fit: BoxFit.contain,
+    placeholderBuilder: (_) => fallback,
+    errorBuilder: (_, __, ___) => fallback,
+  );
 }
 
 class _AssetFallback extends StatelessWidget {

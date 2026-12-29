@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/state_views.dart';
+import '../../core/widgets/chord_card.dart';
+import '../../data/models/chord_notation.dart';
 import '../../data/models/song.dart';
 import '../../data/repositories/songs_repository.dart';
 import '../../data/services/favorites_store.dart';
@@ -39,7 +42,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     _stream = _watchSong();
   }
 
-  static const _scrollSpeeds = [20, 40, 60, 90, 120];
+  static const _scrollSpeeds = [8, 18, 35, 65, 105];
   int _speedIndex = 1;
 
   Stream<SongDetails> _watchSong() {
@@ -104,187 +107,279 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
     );
   }
 
+  void _showSongChords(List<String> chords) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      builder: (context) => FractionallySizedBox(
+        heightFactor: .68,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Text('Аккорды песни',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 136,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                  ),
+                  itemCount: chords.length,
+                  itemBuilder: (_, i) => ChordCard(name: chords[i]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chordLine(String text, TextStyle style) => Text.rich(
+        TextSpan(
+          children: [
+            for (final match in RegExp(r'\s+|\S+').allMatches(text))
+              if (ChordNotation.token.hasMatch(match[0]!))
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.baseline,
+                  baseline: TextBaseline.alphabetic,
+                  child: Tooltip(
+                    message: 'Схема аккорда ${match[0]}',
+                    child: InkWell(
+                      onTap: () => ChordCard.showFingering(context, match[0]!),
+                      borderRadius: BorderRadius.circular(4),
+                      child: Text(match[0]!, style: style),
+                    ),
+                  ),
+                )
+              else
+                TextSpan(text: match[0]),
+          ],
+        ),
+        style: style,
+      );
+
   @override
   Widget build(BuildContext context) {
     final favorites = context.watch<FavoritesStore>();
     final isFavorite = favorites.isFavorite(widget.song);
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.song.title, style: const TextStyle(fontSize: 17)),
-            Text(
-              widget.song.artist,
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: 'Действия с песней',
-            onSelected: (_) => _openMusic(_musicSearch),
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'music',
-                child: Text('Найти в Яндекс Музыке'),
-              ),
-            ],
-          ),
-          IconButton(
-            onPressed: () =>
-                favorites.toggle(widget.song, details: _latestDetails),
-            icon: Icon(
-              isFavorite ? Icons.favorite : Icons.favorite_border,
-              color: isFavorite ? AppColors.primary : AppColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
-      body: StreamBuilder<SongDetails>(
-        stream: _stream,
-        builder: (context, snapshot) {
-          final waiting = snapshot.connectionState == ConnectionState.waiting;
-          final backup = widget.repository.chordPreview(widget.song);
-          final details = snapshot.data ?? backup;
-          if (details == null) {
-            return Center(
-                child: SingleChildScrollView(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (waiting)
-                const LoadingView(height: 100)
-              else
-                ErrorView(
-                    height: 180,
-                    message: 'Текст и аккорды пока недоступны.',
-                    onRetry: _reload),
-            ])));
-          }
-          return Column(
-            children: [
-              if (snapshot.data == null) ...[
-                if (waiting) const LinearProgressIndicator(minHeight: 2),
-                Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(children: [
-                      Expanded(
-                          child: Text(
-                              waiting
-                                  ? 'Загружаем текст…'
-                                  : 'Текст недоступен. Показаны аккорды.',
-                              style: const TextStyle(
-                                  color: AppColors.textSecondary))),
-                      if (!waiting)
-                        TextButton(
-                            onPressed: _reload, child: const Text('Повторить')),
-                    ])),
+    return StreamBuilder<SongDetails>(
+      stream: _stream,
+      builder: (context, snapshot) {
+        final waiting = snapshot.connectionState == ConnectionState.waiting;
+        final backup = widget.repository.chordPreview(widget.song);
+        final details = snapshot.data ?? backup;
+        final chords = {
+          for (final name in details?.chordsUsed ?? const <String>[])
+            ChordTransposer.transposeLine(name, _semitones),
+        }.toList();
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppBar(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(widget.song.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 17)),
+                Text(
+                  widget.song.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
               ],
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Row(
-                  children: [
-                    if (details.chordsUsed.isEmpty)
-                      Expanded(
-                          child: Text(
-                              snapshot.connectionState == ConnectionState.active
-                                  ? 'Загружаем аккорды…'
-                                  : 'Текст без аккордов',
-                              style: TextStyle(color: AppColors.textSecondary)))
-                    else ...[
-                      const Expanded(
-                          child: Text('Тональность',
-                              overflow: TextOverflow.ellipsis,
-                              style:
-                                  TextStyle(color: AppColors.textSecondary))),
-                      IconButton(
-                        onPressed: () => setState(() => _semitones--),
-                        icon: const Icon(Icons.remove_circle_outline,
-                            color: AppColors.primary),
-                      ),
-                      Text('${_semitones >= 0 ? '+' : ''}$_semitones',
-                          style: const TextStyle(color: AppColors.textPrimary)),
-                      IconButton(
-                        onPressed: () => setState(() => _semitones++),
-                        icon: const Icon(Icons.add_circle_outline,
-                            color: AppColors.primary),
-                      ),
-                    ],
-                    const SizedBox(width: 8),
-                    const Tooltip(
-                        message: 'Автопрокрутка',
-                        child: Icon(Icons.vertical_align_bottom_rounded)),
-                    Switch(
-                      value: _autoScroll,
-                      activeColor: AppColors.primary,
-                      onChanged: _toggleAutoScroll,
-                    ),
-                  ],
-                ),
+            ),
+            actions: [
+              IconButton(
+                tooltip: 'Найти в Яндекс Музыке',
+                onPressed: () => _openMusic(_musicSearch),
+                icon: SvgPicture.asset('lib/images/yandex_music_mark.svg',
+                    width: 24, height: 24),
               ),
-              if (_autoScroll)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: 'Замедлить прокрутку',
-                      onPressed:
-                          _speedIndex == 0 ? null : () => _changeSpeed(-1),
-                      icon: const Icon(Icons.remove_rounded),
-                    ),
-                    Text(
-                        'Скорость ${_speedIndex + 1} из ${_scrollSpeeds.length}'),
-                    IconButton(
-                      tooltip: 'Ускорить прокрутку',
-                      onPressed: _speedIndex == _scrollSpeeds.length - 1
-                          ? null
-                          : () => _changeSpeed(1),
-                      icon: const Icon(Icons.add_rounded),
-                    ),
-                  ],
-                ),
-              const Divider(color: AppColors.divider, height: 1),
-              Expanded(
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SingleChildScrollView(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: details.displayLines.map((line) {
-                          final text = line.isChordLine
-                              ? ChordTransposer.transposeLine(
-                                  line.text, _semitones)
-                              : line.text;
-                          return Text(
-                            text.isEmpty ? ' ' : text,
-                            style: TextStyle(
-                              color: line.isChordLine
-                                  ? AppColors.primary
-                                  : AppColors.textPrimary,
-                              fontWeight: line.isChordLine
-                                  ? FontWeight.w700
-                                  : FontWeight.w400,
-                              fontFamily: 'Roboto',
-                              fontSize: 15,
-                              height: 1.5,
-                            ),
-                          );
-                        }).toList(),
-                      )),
+              IconButton(
+                tooltip: 'Все аккорды песни',
+                onPressed:
+                    chords.isEmpty ? null : () => _showSongChords(chords),
+                icon: const Icon(Icons.grid_on_rounded),
+              ),
+              IconButton(
+                onPressed: () =>
+                    favorites.toggle(widget.song, details: _latestDetails),
+                icon: Icon(
+                  isFavorite ? Icons.favorite : Icons.favorite_border,
+                  color:
+                      isFavorite ? AppColors.primary : AppColors.textSecondary,
                 ),
               ),
             ],
-          );
-        },
-      ),
+          ),
+          body: Builder(
+            builder: (context) {
+              if (details == null) {
+                return Center(
+                    child: SingleChildScrollView(
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (waiting)
+                    const LoadingView(height: 100)
+                  else
+                    ErrorView(
+                        height: 180,
+                        message: 'Текст и аккорды пока недоступны.',
+                        onRetry: _reload),
+                ])));
+              }
+              return Column(
+                children: [
+                  if (snapshot.data == null) ...[
+                    if (waiting) const LinearProgressIndicator(minHeight: 2),
+                    Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Row(children: [
+                          Expanded(
+                              child: Text(
+                                  waiting
+                                      ? 'Загружаем текст…'
+                                      : 'Текст недоступен. Показаны аккорды.',
+                                  style: const TextStyle(
+                                      color: AppColors.textSecondary))),
+                          if (!waiting)
+                            TextButton(
+                                onPressed: _reload,
+                                child: const Text('Повторить')),
+                        ])),
+                  ],
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    child: Row(
+                      children: [
+                        if (details.chordsUsed.isEmpty)
+                          Expanded(
+                              child: Text(
+                                  snapshot.connectionState ==
+                                          ConnectionState.active
+                                      ? 'Загружаем аккорды…'
+                                      : 'Текст без аккордов',
+                                  style: TextStyle(
+                                      color: AppColors.textSecondary)))
+                        else ...[
+                          const Expanded(
+                              child: Text('Тональность',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      color: AppColors.textSecondary))),
+                          IconButton(
+                            onPressed: () => setState(() => _semitones--),
+                            icon: const Icon(Icons.remove_circle_outline,
+                                color: AppColors.primary),
+                          ),
+                          Text('${_semitones >= 0 ? '+' : ''}$_semitones',
+                              style: const TextStyle(
+                                  color: AppColors.textPrimary)),
+                          IconButton(
+                            onPressed: () => setState(() => _semitones++),
+                            icon: const Icon(Icons.add_circle_outline,
+                                color: AppColors.primary),
+                          ),
+                        ],
+                        const SizedBox(width: 8),
+                        const Tooltip(
+                            message: 'Автопрокрутка',
+                            child: Icon(Icons.vertical_align_bottom_rounded)),
+                        Switch(
+                          value: _autoScroll,
+                          activeColor: AppColors.primary,
+                          onChanged: _toggleAutoScroll,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_autoScroll)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text('Скорость',
+                                style:
+                                    TextStyle(color: AppColors.textSecondary)),
+                          ),
+                          IconButton(
+                            tooltip: 'Замедлить прокрутку',
+                            onPressed: _speedIndex == 0
+                                ? null
+                                : () => _changeSpeed(-1),
+                            icon: const Icon(Icons.remove_circle_outline),
+                            color: AppColors.primary,
+                          ),
+                          Text('${_speedIndex + 1}',
+                              style: const TextStyle(
+                                  color: AppColors.textPrimary)),
+                          IconButton(
+                            tooltip: 'Ускорить прокрутку',
+                            onPressed: _speedIndex == _scrollSpeeds.length - 1
+                                ? null
+                                : () => _changeSpeed(1),
+                            icon: const Icon(Icons.add_circle_outline),
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 72),
+                        ],
+                      ),
+                    ),
+                  const Divider(color: AppColors.divider, height: 1),
+                  Expanded(
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: SingleChildScrollView(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: details.displayLines.map((line) {
+                              final text = line.isChordLine
+                                  ? ChordTransposer.transposeLine(
+                                      line.text, _semitones)
+                                  : line.text;
+                              final style = TextStyle(
+                                color: line.isChordLine
+                                    ? AppColors.primary
+                                    : AppColors.textPrimary,
+                                fontWeight: line.isChordLine
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
+                                fontFamily: 'Roboto',
+                                fontSize: 15,
+                                height: 1.5,
+                              );
+                              if (line.isChordLine)
+                                return _chordLine(text, style);
+                              return Text(text.isEmpty ? ' ' : text,
+                                  style: style);
+                            }).toList(),
+                          )),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

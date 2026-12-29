@@ -127,7 +127,8 @@ class SongsRepository {
           imageUrl: map['imageUrl'] as String?,
         );
       }).toList();
-      final collections = displayThemeCollections((json['collections'] as List).map((raw) {
+      final collections =
+          displayThemeCollections((json['collections'] as List).map((raw) {
         final map = raw as Map<String, dynamic>;
         return SongCollection(
           title: map['title'] as String,
