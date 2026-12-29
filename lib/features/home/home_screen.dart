@@ -183,17 +183,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
-  static const _themeArtwork = {
-    'pesni_iz_kino_i_multfilmov',
-    'avtorskie_pesni',
-    'raznye_pesni',
-    'dvorovye_pesni',
-    'narodnye_i_zastolnye_pesni',
-    'peredelannye_pesni_parodii',
-    'hristianskie_pesni',
-    'pesni_iz_anime',
-  };
-
   static const _artistArtwork = {
     'alyona_shvets',
     'ariya',
@@ -202,23 +191,12 @@ class _HomeScreenState extends State<HomeScreen> {
     'splin',
   };
 
-  Widget _cover(SongCollection item) {
-    final slug = Uri.parse(item.link).pathSegments.skip(1).firstOrNull;
-    if (_themeArtwork.contains(slug)) {
-      return Image.asset('lib/images/theme_$slug.webp', fit: BoxFit.cover);
-    }
-    if (item.imageUrl?.startsWith('data/') == true) {
-      return Image.network(
-        item.imageUrl!,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => const Icon(Icons.music_note_rounded),
+  Widget _cover(SongCollection item) => Image.asset(
+        'lib/images/theme_${themeSlug(item)}.webp',
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) =>
+            Image.asset('lib/images/theme_default.webp', fit: BoxFit.cover),
       );
-    }
-    return Image.asset(
-      'lib/images/${themes[slug]?.$2 ?? 'pstol2'}.png',
-      fit: BoxFit.contain,
-    );
-  }
 
   Widget _songTile(SongSummary song) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),

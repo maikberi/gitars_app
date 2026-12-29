@@ -127,14 +127,14 @@ class SongsRepository {
           imageUrl: map['imageUrl'] as String?,
         );
       }).toList();
-      final collections = (json['collections'] as List).map((raw) {
+      final collections = displayThemeCollections((json['collections'] as List).map((raw) {
         final map = raw as Map<String, dynamic>;
         return SongCollection(
           title: map['title'] as String,
           link: map['link'] as String,
           imageUrl: map['imageUrl'] as String?,
         );
-      }).toList();
+      }).toList());
       final photos = {
         for (final a in artists)
           if (a.imageUrl != null) a.name: a.imageUrl
@@ -216,7 +216,7 @@ class SongsRepository {
   Future<List<SongCollection>> fetchThemeCollections() async {
     final catalog = await _loadCatalog();
     if (catalog != null) return catalog.collections;
-    return themeCollections;
+    return displayThemeCollections(themeCollections);
   }
 
   /// Список песен: без [query] — общий каталог (на вебе — все песни из
