@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -177,6 +178,70 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         style: style,
       );
 
+  Widget _songControls({required bool hasChords, required bool loadingChords}) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppColors.surface.withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Column(
+        children: [
+          _SongControlRow(
+            label: hasChords
+                ? 'Тональность'
+                : loadingChords
+                    ? 'Загружаем аккорды…'
+                    : 'Текст без аккордов',
+            value:
+                hasChords ? '${_semitones >= 0 ? '+' : ''}$_semitones' : null,
+            decreaseLabel: 'Понизить тональность',
+            increaseLabel: 'Повысить тональность',
+            onDecrease: () => setState(() => _semitones--),
+            onIncrease: () => setState(() => _semitones++),
+            trailing: Tooltip(
+              message: 'Автопрокрутка',
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Icon(
+                    Icons.vertical_align_bottom_rounded,
+                    size: 18,
+                    color: _autoScroll
+                        ? AppColors.primary
+                        : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 2),
+                  Switch(
+                    value: _autoScroll,
+                    activeThumbColor: AppColors.primary,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onChanged: _toggleAutoScroll,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_autoScroll) ...[
+            const Divider(height: 1, color: AppColors.divider),
+            _SongControlRow(
+              label: 'Скорость',
+              value: '${_speedIndex + 1}',
+              decreaseLabel: 'Замедлить прокрутку',
+              increaseLabel: 'Ускорить прокрутку',
+              onDecrease: _speedIndex == 0 ? null : () => _changeSpeed(-1),
+              onIncrease: _speedIndex == _scrollSpeeds.length - 1
+                  ? null
+                  : () => _changeSpeed(1),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final favorites = context.watch<FavoritesStore>();
@@ -195,6 +260,7 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
         return Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
+            titleSpacing: 4,
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -274,93 +340,17 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                                 child: const Text('Повторить')),
                         ])),
                   ],
-                  Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    child: Row(
-                      children: [
-                        if (details.chordsUsed.isEmpty)
-                          Expanded(
-                              child: Text(
-                                  snapshot.connectionState ==
-                                          ConnectionState.active
-                                      ? 'Загружаем аккорды…'
-                                      : 'Текст без аккордов',
-                                  style: TextStyle(
-                                      color: AppColors.textSecondary)))
-                        else ...[
-                          const Expanded(
-                              child: Text('Тональность',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      color: AppColors.textSecondary))),
-                          IconButton(
-                            onPressed: () => setState(() => _semitones--),
-                            icon: const Icon(Icons.remove_circle_outline,
-                                color: AppColors.primary),
-                          ),
-                          Text('${_semitones >= 0 ? '+' : ''}$_semitones',
-                              style: const TextStyle(
-                                  color: AppColors.textPrimary)),
-                          IconButton(
-                            onPressed: () => setState(() => _semitones++),
-                            icon: const Icon(Icons.add_circle_outline,
-                                color: AppColors.primary),
-                          ),
-                        ],
-                        const SizedBox(width: 8),
-                        const Tooltip(
-                            message: 'Автопрокрутка',
-                            child: Icon(Icons.vertical_align_bottom_rounded)),
-                        Switch(
-                          value: _autoScroll,
-                          activeColor: AppColors.primary,
-                          onChanged: _toggleAutoScroll,
-                        ),
-                      ],
-                    ),
+                  _songControls(
+                    hasChords: chords.isNotEmpty,
+                    loadingChords:
+                        snapshot.connectionState == ConnectionState.active,
                   ),
-                  if (_autoScroll)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 4),
-                      child: Row(
-                        children: [
-                          const Expanded(
-                            child: Text('Скорость',
-                                style:
-                                    TextStyle(color: AppColors.textSecondary)),
-                          ),
-                          IconButton(
-                            tooltip: 'Замедлить прокрутку',
-                            onPressed: _speedIndex == 0
-                                ? null
-                                : () => _changeSpeed(-1),
-                            icon: const Icon(Icons.remove_circle_outline),
-                            color: AppColors.primary,
-                          ),
-                          Text('${_speedIndex + 1}',
-                              style: const TextStyle(
-                                  color: AppColors.textPrimary)),
-                          IconButton(
-                            tooltip: 'Ускорить прокрутку',
-                            onPressed: _speedIndex == _scrollSpeeds.length - 1
-                                ? null
-                                : () => _changeSpeed(1),
-                            icon: const Icon(Icons.add_circle_outline),
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(width: 72),
-                        ],
-                      ),
-                    ),
-                  const Divider(color: AppColors.divider, height: 1),
                   Expanded(
                     child: SizedBox(
                       width: double.infinity,
                       child: SingleChildScrollView(
                           controller: _scrollController,
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: details.displayLines.map((line) {
@@ -376,8 +366,8 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
                                     ? FontWeight.w700
                                     : FontWeight.w400,
                                 fontFamily: 'Roboto',
-                                fontSize: 15,
-                                height: 1.5,
+                                fontSize: 16,
+                                height: 1.55,
                               );
                               if (line.isChordLine)
                                 return _chordLine(text, style);
@@ -395,4 +385,76 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
       },
     );
   }
+}
+
+class _SongControlRow extends StatelessWidget {
+  const _SongControlRow({
+    required this.label,
+    required this.value,
+    required this.decreaseLabel,
+    required this.increaseLabel,
+    this.onDecrease,
+    this.onIncrease,
+    this.trailing,
+  });
+
+  final String label;
+  final String? value;
+  final String decreaseLabel;
+  final String increaseLabel;
+  final VoidCallback? onDecrease;
+  final VoidCallback? onIncrease;
+  final Widget? trailing;
+
+  Widget _button(IconData icon, String tooltip, VoidCallback? onPressed) {
+    return SizedBox.square(
+      dimension: 44,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 21),
+        color: AppColors.primary,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 44,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 14),
+              ),
+            ),
+            if (value case final number?) ...[
+              _button(Icons.remove_circle_outline_rounded, decreaseLabel,
+                  onDecrease),
+              SizedBox(
+                width: 34,
+                child: Center(
+                  child: Text(
+                    number,
+                    maxLines: 1,
+                    overflow: TextOverflow.fade,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+              _button(
+                  Icons.add_circle_outline_rounded, increaseLabel, onIncrease),
+            ],
+            SizedBox(width: 76, child: trailing),
+          ],
+        ),
+      );
 }
