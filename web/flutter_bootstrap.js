@@ -4,6 +4,7 @@
 async function prepareOffline() {
   if (!('serviceWorker' in navigator)) return;
   const workers = navigator.serviceWorker;
+  if (workers.controller?.scriptURL.endsWith('/offline-sw.js')) return;
   await workers.register('offline-sw.js');
   if (workers.controller?.scriptURL.endsWith('/offline-sw.js')) return;
 
