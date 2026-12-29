@@ -339,7 +339,8 @@ class _SongDetailScreenState extends State<SongDetailScreen>
                   else
                     ErrorView(
                         height: 180,
-                        message: 'Текст и аккорды пока недоступны.',
+                        message:
+                            'Не удалось открыть песню. Проверьте интернет и попробуйте ещё раз. Если ошибка повторится, у этой версии может не быть текста и аккордов.',
                         onRetry: _reload),
                 ])));
               }

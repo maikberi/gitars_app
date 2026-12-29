@@ -1,6 +1,6 @@
 import 'song.dart';
 
-final _separators = RegExp(r'[^a-zа-я0-9]+');
+final _separators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 String _normalize(String value) => value
     .toLowerCase()
     .replaceAll('ё', 'е')

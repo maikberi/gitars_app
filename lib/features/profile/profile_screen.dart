@@ -280,6 +280,15 @@ class _SupportScreen extends StatelessWidget {
                 ),
               ),
             ),
+            ListTile(
+              leading: const Icon(Icons.privacy_tip_outlined),
+              title: const Text('Политика конфиденциальности'),
+              trailing: const Icon(Icons.open_in_new_rounded),
+              onTap: () => launchUrl(
+                Uri.parse('https://maikberi.github.io/gitars_app/privacy.html'),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
           ],
         ),
       );

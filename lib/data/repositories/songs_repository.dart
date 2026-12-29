@@ -64,6 +64,18 @@ class SongsRepository {
   final ChordsApiService _api;
   final http.Client _httpClient;
 
+  static const _publishedCatalog =
+      'https://maikberi.github.io/gitars_app/data/catalog.json';
+  Uri get _catalogUri =>
+      Uri.parse(kIsWeb ? 'data/catalog.json' : _publishedCatalog);
+
+  String? _catalogImage(Object? value) {
+    if (value is! String || value.isEmpty) return null;
+    return !kIsWeb && value.startsWith('data/')
+        ? _catalogUri.resolve('../$value').toString()
+        : value;
+  }
+
   Future<_WebCatalog?>? _catalogFuture;
   final _anchors = <String, Map<String, String>>{};
   final _progressions = <String, List<String>>{};
@@ -85,14 +97,8 @@ class SongsRepository {
     return 'https://amdm.ru/cs/images/chords/svg/${slug}_0.svg';
   }
 
-  /// Каталог `data/catalog.json` — статический файл на том же домене, что
-  /// и само приложение (собран GitHub Actions прямо с amdm.ru на сервере,
-  /// см. tool/build_catalog.dart), поэтому грузится без CORS и без прокси.
-  /// Запрашивается один раз за сессию и переиспользуется. Возвращает null,
-  /// если файла нет (например, локальный `flutter run -d chrome`) — тогда
-  /// вызывающий код идёт в живой запрос через ChordsApiService.
+  /// Каталог загружается один раз за сессию. После ошибки возможен повтор.
   Future<_WebCatalog?> _loadCatalog() {
-    if (!kIsWeb) return Future.value(null);
     return _catalogFuture ??= _fetchCatalog().then((value) {
       if (value == null) _catalogFuture = null;
       return value;
@@ -102,7 +108,7 @@ class SongsRepository {
   Future<_WebCatalog?> _fetchCatalog({bool refresh = false}) async {
     try {
       final response = await _httpClient
-          .get(Uri.parse('data/catalog.json').replace(
+          .get(_catalogUri.replace(
               queryParameters: refresh
                   ? {'v': DateTime.now().millisecondsSinceEpoch.toString()}
                   : null))
@@ -111,64 +117,85 @@ class SongsRepository {
 
       final json =
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-      for (final entry in (json['anchors'] as Map? ?? {}).entries) {
-        _anchors[entry.key as String] =
-            (entry.value as Map).cast<String, String>();
-      }
-      for (final entry in (json['progressions'] as Map? ?? {}).entries) {
-        _progressions[entry.key as String] =
-            (entry.value as List).cast<String>();
-      }
-      final artists = (json['artists'] as List).map((raw) {
-        final map = raw as Map<String, dynamic>;
-        return Artist(
-          name: map['name'] as String,
-          songsLink: map['songsLink'] as String,
-          imageUrl: map['imageUrl'] as String?,
-        );
-      }).toList();
-      final collections =
-          displayThemeCollections((json['collections'] as List).map((raw) {
-        final map = raw as Map<String, dynamic>;
-        return SongCollection(
-          title: map['title'] as String,
-          link: map['link'] as String,
-          imageUrl: map['imageUrl'] as String?,
-        );
-      }).toList());
-      final photos = {
-        for (final a in artists)
-          if (a.imageUrl != null) a.name: a.imageUrl
+      Iterable<Map<String, dynamic>> rows(String key) =>
+          (json[key] as List? ?? const []).whereType<Map<String, dynamic>>();
+      final artists = [
+        for (final row in rows('artists'))
+          if (row['name'] case final String name)
+            if (row['songsLink'] case final String link)
+              Artist(
+                  name: name,
+                  songsLink: link,
+                  imageUrl: _catalogImage(row['imageUrl'])),
+      ];
+      final collections = displayThemeCollections([
+        for (final row in rows('collections'))
+          if (row['title'] case final String title)
+            if (row['link'] case final String link)
+              SongCollection(
+                  title: title,
+                  link: link,
+                  imageUrl: _catalogImage(row['imageUrl'])),
+      ]);
+      final artistImages = {
+        for (final artist in artists) artist.name: artist.imageUrl
       };
-      final songs = (json['songs'] as List).map((raw) {
-        final map = raw as Map<String, dynamic>;
-        final parts = Uri.parse(map['link']).pathSegments;
-        final images = json['photos'] as Map? ?? {};
-        map['imageUrl'] = (parts.length > 1 ? images[parts[1]] : null) ??
-            photos[map['artist']] ??
-            map['imageUrl'];
-        return SongSummary.fromJson(map);
-      }).toList();
-      // Одинаковые названия на AmDm часто представлены десятком версий.
-      // Сначала показываем версию с доступными аккордами.
-      final unique = <String, SongSummary>{};
-      for (final song in songs) {
-        final key = '${song.artist}\n${song.title}'.toLowerCase();
-        if (!unique.containsKey(key) || _progressions.containsKey(song.id)) {
-          unique[key] = song;
-        }
+      final photos = json['photos'] as Map? ?? {};
+      final byId = <String, SongSummary>{};
+      for (final row in rows('songs')) {
+        final link = row['link'];
+        final id = row['id'];
+        final title = row['title'];
+        final artist = row['artist'];
+        if (link is! String ||
+            id is! String ||
+            title is! String ||
+            artist is! String ||
+            id.isEmpty ||
+            title.trim().isEmpty ||
+            link.trim().isEmpty) continue;
+        final uri = Uri.tryParse(link);
+        if (uri == null) continue;
+        final slug = uri.pathSegments.skip(1).firstOrNull;
+        byId.putIfAbsent(
+            id,
+            () => SongSummary(
+                  id: id,
+                  title: title,
+                  artist: artist,
+                  link: link,
+                  imageUrl: _catalogImage(photos[slug]) ??
+                      artistImages[artist] ??
+                      _catalogImage(row['imageUrl']),
+                ));
       }
-      final bySourceLink = (json['bySourceLink'] as Map<String, dynamic>).map(
-        (key, value) => MapEntry(key, (value as List).cast<String>()),
-      );
+      if (byId.isEmpty) return null;
+      Map<String, List<String>> stringLists(String key) => {
+            for (final entry in (json[key] as Map? ?? const {}).entries)
+              if (entry.key is String && entry.value is List)
+                entry.key as String:
+                    (entry.value as List).whereType<String>().toList(),
+          };
+      final bySourceLink = stringLists('bySourceLink');
+      _progressions
+        ..clear()
+        ..addAll(stringLists('progressions'));
+      _anchors.clear();
+      for (final entry in (json['anchors'] as Map? ?? const {}).entries) {
+        if (entry.key is! String || entry.value is! Map) continue;
+        _anchors[entry.key as String] = {
+          for (final line in (entry.value as Map).entries)
+            if (line.key is String && line.value is String)
+              line.key as String: line.value as String,
+        };
+      }
 
-      if (artists.isEmpty && collections.isEmpty && songs.isEmpty) return null;
       return _WebCatalog(
         artists: artists,
         collections: collections,
-        songs: unique.values.toList(),
+        songs: byId.values.toList(),
         bySourceLink: bySourceLink,
-        byId: {for (final song in songs) song.id: song},
+        byId: byId,
       );
     } catch (_) {
       return null;
@@ -177,7 +204,7 @@ class SongsRepository {
 
   /// Данные для Главного экрана.
   Future<HomeSnapshot> fetchHomeSnapshot({bool refresh = false}) async {
-    if (refresh && kIsWeb) {
+    if (refresh) {
       final updated = await _fetchCatalog(refresh: true);
       if (updated != null) _catalogFuture = Future.value(updated);
     }
@@ -272,7 +299,12 @@ class SongsRepository {
       yield cached;
       if (cached.chordsUsed.isNotEmpty && !cached.fromLyricsService) return;
     }
-    final original = _api.fetchSongDetails(song);
+    final original = _api.fetchSongDetails(song).then((details) {
+      if (!details.lines.any((line) => line.text.trim().isNotEmpty)) {
+        throw ChordsApiException('В подборе нет текста или аккордов');
+      }
+      return details;
+    });
     if (!kIsWeb) {
       try {
         final details = await original;

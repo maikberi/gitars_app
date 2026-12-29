@@ -23,14 +23,15 @@ self.addEventListener('fetch', (event) => {
 
   const path = url.pathname.slice(scope.pathname.length);
   const navigation = request.mode === 'navigate' && (path === '' || path === 'index.html');
+  const catalog = path === 'data/catalog.json';
   const runtimeAsset = /^(?:main\.dart[.-]|flutter_bootstrap\.js$|assets\/|canvaskit\/|icons\/|manifest\.json$)/.test(path);
-  if (!navigation && !runtimeAsset) return;
+  if (!navigation && !runtimeAsset && !catalog) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    const key = navigation ? home : request;
+    const key = navigation ? home : catalog ? new URL(path, scope).href : request;
     try {
-      const refresh = navigation || path === 'flutter_bootstrap.js' || path.startsWith('main.dart');
+      const refresh = catalog || navigation || path === 'flutter_bootstrap.js' || path.startsWith('main.dart');
       const response = await fetch(request, refresh ? {cache: 'no-cache'} : undefined);
       if (response.ok) {
         try {
