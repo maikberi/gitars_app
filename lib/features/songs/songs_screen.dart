@@ -131,22 +131,24 @@ class _SongsScreenState extends State<SongsScreen> {
     return SafeArea(
       child: Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Песни',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
+          if (widget.favoritesOnly) const SizedBox(height: 12),
+          if (!widget.favoritesOnly)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Песни',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: AppSearchField(
@@ -157,31 +159,32 @@ class _SongsScreenState extends State<SongsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: const Text('Все'),
-                  selected: !_favoritesOnly,
-                  onSelected: (_) {
-                    if (!_favoritesOnly) return;
-                    setState(() => _favoritesOnly = false);
-                    _loadMore(reset: true);
-                  },
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Избранное'),
-                  selected: _favoritesOnly,
-                  onSelected: (_) {
-                    _debounce?.cancel();
-                    setState(() => _favoritesOnly = true);
-                  },
-                ),
-              ],
+          if (!widget.favoritesOnly)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('Все'),
+                    selected: !_favoritesOnly,
+                    onSelected: (_) {
+                      if (!_favoritesOnly) return;
+                      setState(() => _favoritesOnly = false);
+                      _loadMore(reset: true);
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Избранное'),
+                    selected: _favoritesOnly,
+                    onSelected: (_) {
+                      _debounce?.cancel();
+                      setState(() => _favoritesOnly = true);
+                    },
+                  ),
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 8),
           Expanded(
             child: _favoritesOnly

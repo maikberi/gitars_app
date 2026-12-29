@@ -12,6 +12,7 @@ import '../../data/models/chord_notation.dart';
 import '../../data/models/song.dart';
 import '../../data/repositories/songs_repository.dart';
 import '../../data/services/favorites_store.dart';
+import '../../data/services/profile_store.dart';
 import 'chord_transposer.dart';
 
 class SongDetailScreen extends StatefulWidget {
@@ -40,9 +41,21 @@ class _SongDetailScreenState extends State<SongDetailScreen> {
   void initState() {
     super.initState();
     _stream = _watchSong();
+    final profile = context.read<ProfileStore?>();
+    if (profile != null) {
+      unawaited(profile.recordSong(widget.song));
+      unawaited(_loadScrollSpeed(profile));
+    }
   }
 
-  static const _scrollSpeeds = [8, 18, 35, 65, 105];
+  Future<void> _loadScrollSpeed(ProfileStore profile) async {
+    await profile.load();
+    if (mounted && !_autoScroll) {
+      setState(() => _speedIndex = profile.scrollSpeed);
+    }
+  }
+
+  static const _scrollSpeeds = ProfileStore.scrollSpeeds;
   int _speedIndex = 1;
 
   Stream<SongDetails> _watchSong() {

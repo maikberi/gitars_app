@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../data/services/profile_store.dart';
 import 'package:flutter/scheduler.dart' show TickerCanceled;
 import 'package:flutter/services.dart';
 
@@ -219,7 +222,9 @@ class _TunerScreenState extends State<TunerScreen>
             if (!_reduceMotion) {
               _pulseAt = Duration(milliseconds: (_clock.value * 1000).round());
             }
-            if (_haptics) unawaited(HapticFeedback.selectionClick());
+            if (context.read<ProfileStore?>()?.tunerHaptics ?? _haptics) {
+              unawaited(HapticFeedback.selectionClick());
+            }
           }
         }
       }
@@ -284,8 +289,15 @@ class _TunerScreenState extends State<TunerScreen>
                   subtitle: Text('Опорная частота A4 · 440 Гц')),
               SwitchListTile(
                 title: const Text('Вибрация при точной настройке'),
-                value: _haptics,
-                onChanged: (value) => setSheetState(() => _haptics = value),
+                value: context.watch<ProfileStore?>()?.tunerHaptics ?? _haptics,
+                onChanged: (value) {
+                  final profile = context.read<ProfileStore?>();
+                  if (profile != null) {
+                    unawaited(profile.setTunerHaptics(value));
+                  } else {
+                    setSheetState(() => _haptics = value);
+                  }
+                },
               ),
             ]),
           ),

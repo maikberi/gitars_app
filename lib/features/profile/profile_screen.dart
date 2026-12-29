@@ -1,156 +1,286 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import '../../data/models/chord.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/song_tile.dart';
+import '../../data/repositories/songs_repository.dart';
 import '../../data/services/favorites_store.dart';
-import '../premium/premium_screen.dart';
+import '../../data/services/profile_store.dart';
+import '../song_detail/song_detail_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key, this.onFavoritesTap});
+  const ProfileScreen({
+    super.key,
+    required this.repository,
+    required this.onFavoritesTap,
+  });
 
-  final VoidCallback? onFavoritesTap;
+  final SongsRepository repository;
+  final VoidCallback onFavoritesTap;
+
+  void _open(BuildContext context, String title, Widget body) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(appBar: AppBar(title: Text(title)), body: body),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final favorites = context.watch<FavoritesStore>();
-
+    final favorites = context.watch<FavoritesStore>().count;
+    final history = context.watch<ProfileStore>().history.length;
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         children: [
-          Row(
-            children: [
-              const CircleAvatar(
-                radius: 32,
-                backgroundColor: AppColors.surfaceElevated,
-                child: Icon(Icons.person, color: AppColors.textSecondary, size: 32),
-              ),
-              const SizedBox(width: 16),
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Гитарист',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text('Новичок', style: TextStyle(color: AppColors.textSecondary)),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Row(
-            children: [
-              _StatTile(label: 'Избранное', value: '${favorites.count}'),
-              const SizedBox(width: 12),
-              const _StatTile(label: 'Подборки', value: '${6}'),
-              const SizedBox(width: 12),
-              _StatTile(label: 'Аккорды', value: '${ChordShape.names.length}'),
-            ],
-          ),
-          const SizedBox(height: 24),
-          _MenuTile(
-            icon: Icons.favorite_border,
-            label: 'Избранное',
-            trailingText: '${favorites.count}',
+          Text('Профиль', style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 20),
+          _ProfileTile(
+            icon: Icons.favorite_border_rounded,
+            title: 'Избранное',
+            count: favorites,
             onTap: onFavoritesTap,
           ),
-          const _MenuTile(icon: Icons.history_rounded, label: 'История просмотров'),
-          const _MenuTile(icon: Icons.settings_outlined, label: 'Настройки'),
-          const _MenuTile(icon: Icons.help_outline_rounded, label: 'Помощь и поддержка'),
-          const SizedBox(height: 16),
-          _PremiumBanner(onTap: () {
-            Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumScreen()));
-          }),
+          _ProfileTile(
+            icon: Icons.history_rounded,
+            title: 'История просмотров',
+            count: history,
+            onTap: () => _open(context, 'История просмотров',
+                _HistoryScreen(repository: repository)),
+          ),
+          _ProfileTile(
+            icon: Icons.settings_outlined,
+            title: 'Настройки',
+            onTap: () => _open(context, 'Настройки', const _SettingsScreen()),
+          ),
+          _ProfileTile(
+            icon: Icons.help_outline_rounded,
+            title: 'Помощь и поддержка',
+            onTap: () =>
+                _open(context, 'Помощь и поддержка', const _SupportScreen()),
+          ),
         ],
       ),
     );
   }
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({required this.label, required this.value});
-  final String label;
-  final String value;
+class _ProfileTile extends StatelessWidget {
+  const _ProfileTile(
+      {required this.icon,
+      required this.title,
+      required this.onTap,
+      this.count});
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  final int? count;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: AppColors.divider),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            onTap: onTap,
+            minTileHeight: 70,
+            leading: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppColors.primaryMuted,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icon, color: AppColors.primary),
+            ),
+            title: Text(title,
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (count != null)
+                  Text('$count',
+                      style: const TextStyle(color: AppColors.textSecondary)),
+                const Icon(Icons.chevron_right_rounded,
+                    color: AppColors.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _HistoryScreen extends StatelessWidget {
+  const _HistoryScreen({required this.repository});
+
+  final SongsRepository repository;
+
+  Future<void> _confirmClear(BuildContext context, ProfileStore profile) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Очистить историю просмотров?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Отмена')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Очистить')),
+        ],
+      ),
+    );
+    if (confirmed == true) await profile.clearHistory();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          children: [
-            Text(value,
-                style: const TextStyle(
-                    color: AppColors.primary, fontSize: 20, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-          ],
-        ),
+    final profile = context.watch<ProfileStore>();
+    final history = profile.history;
+    if (history.isEmpty) {
+      return const Center(child: Text('Здесь появятся открытые песни'));
+    }
+    return SafeArea(
+      child: ListView.builder(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        itemCount: history.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => _confirmClear(context, profile),
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('Очистить историю'),
+              ),
+            );
+          }
+          final song = history[index - 1];
+          return SongTile(
+            song: song,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) =>
+                  SongDetailScreen(song: song, repository: repository),
+            )),
+          );
+        },
       ),
     );
   }
 }
 
-class _MenuTile extends StatelessWidget {
-  const _MenuTile({required this.icon, required this.label, this.trailingText, this.onTap});
-  final IconData icon;
-  final String label;
-  final String? trailingText;
-  final VoidCallback? onTap;
+class _SettingsScreen extends StatelessWidget {
+  const _SettingsScreen();
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      onTap: onTap,
-      leading: Icon(icon, color: AppColors.textSecondary),
-      title: Text(label, style: const TextStyle(color: AppColors.textPrimary)),
-      trailing: trailingText != null
-          ? Text(trailingText!, style: const TextStyle(color: AppColors.textSecondary))
-          : const Icon(Icons.chevron_right, color: AppColors.textSecondary),
-    );
-  }
-}
-
-class _PremiumBanner extends StatelessWidget {
-  const _PremiumBanner({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: AppColors.heroGradient),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.workspace_premium_rounded, color: Colors.black),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text(
-                'Больше возможностей — открой всё приложение',
-                style: TextStyle(color: Colors.black, fontWeight: FontWeight.w700),
+    final profile = context.watch<ProfileStore>();
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: ListTile(
+              title: const Text('Начальная скорость прокрутки'),
+              trailing: DropdownButton<int>(
+                value: profile.scrollSpeed,
+                items: [
+                  for (var index = 0;
+                      index < ProfileStore.scrollSpeeds.length;
+                      index++)
+                    DropdownMenuItem(value: index, child: Text('${index + 1}')),
+                ],
+                onChanged: (value) {
+                  if (value != null) profile.setScrollSpeed(value);
+                },
               ),
             ),
-            const Icon(Icons.chevron_right, color: Colors.black),
-          ],
-        ),
+          ),
+          Card(
+            child: SwitchListTile(
+              title: const Text('Вибрация тюнера'),
+              subtitle: const Text('При точной настройке струны'),
+              value: profile.tunerHaptics,
+              onChanged: profile.setTunerHaptics,
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _SupportScreen extends StatelessWidget {
+  const _SupportScreen();
+
+  static const _email = 'berlevm@yandex.ru';
+
+  Future<void> _writeEmail(BuildContext context) async {
+    try {
+      if (await launchUrl(Uri(scheme: 'mailto', path: _email))) return;
+    } on Exception {
+      // A device may have no mail client.
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+          content: Text('Не удалось открыть почту. Скопируйте адрес.')),
+    );
+  }
+
+  Future<void> _copyEmail(BuildContext context) async {
+    await Clipboard.setData(const ClipboardData(text: _email));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Адрес скопирован')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Почта поддержки',
+                        style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 8),
+                    const SelectableText(_email,
+                        style: TextStyle(color: AppColors.primary)),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: () => _writeEmail(context),
+                          icon: const Icon(Icons.mail_outline_rounded),
+                          label: const Text('Написать'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => _copyEmail(context),
+                          icon: const Icon(Icons.copy_rounded),
+                          label: const Text('Копировать'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 }

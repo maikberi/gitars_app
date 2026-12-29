@@ -1,10 +1,12 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'data/repositories/songs_repository.dart';
+import 'data/services/profile_store.dart';
 import 'features/chords/chords_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/profile/profile_screen.dart';
@@ -16,11 +18,15 @@ class GitarsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Гитара',
-      theme: AppTheme.dark,
-      home: const RootShell(),
+    return ChangeNotifierProvider(
+      create: (_) => ProfileStore()..load(),
+      lazy: false,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'Гитара',
+        theme: AppTheme.dark,
+        home: const RootShell(),
+      ),
     );
   }
 }
@@ -44,7 +50,7 @@ class _RootShellState extends State<RootShell> {
     SongsScreen(repository: _repository),
     const SizedBox.shrink(),
     const ChordsScreen(),
-    ProfileScreen(onFavoritesTap: _openFavorites),
+    ProfileScreen(repository: _repository, onFavoritesTap: _openFavorites),
   ];
 
   void _openFavorites() {
