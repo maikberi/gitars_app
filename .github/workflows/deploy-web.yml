@@ -35,6 +35,9 @@ jobs:
       - name: Build browsing catalog from amdm.ru (server-side, no CORS)
         if: github.event_name != 'push'
         run: dart run tool/build_catalog.dart
+      - run: flutter build web --release --base-href /gitars_app/ --dart-define="SONG_API_URL=$SONG_API_URL"
+        env:
+          SONG_API_URL: ${{ vars.SONG_API_URL || 'https://gitars-app.onrender.com/song' }}
       - name: Restore the latest published catalog for app releases
         if: github.event_name == 'push'
         env:
@@ -45,9 +48,6 @@ jobs:
           gh run download "$source_run" --name github-pages --dir "$archive_dir"
           tar -xf "$archive_dir/artifact.tar" -C build/web ./data
           test -s build/web/data/catalog.json
-      - run: flutter build web --release --base-href /gitars_app/ --dart-define="SONG_API_URL=$SONG_API_URL"
-        env:
-          SONG_API_URL: ${{ vars.SONG_API_URL || 'https://gitars-app.onrender.com/song' }}
       - uses: actions/configure-pages@v5
         with:
           enablement: true
